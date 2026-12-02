@@ -6,6 +6,9 @@ import android.os.Handler
 import android.os.Looper
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
+import com.example.depthclock.data.ClockCfg
+import com.example.depthclock.data.Store
+import com.example.depthclock.render.FrameCompositor
 
 class DepthWallpaperService : WallpaperService() {
 
@@ -13,6 +16,7 @@ class DepthWallpaperService : WallpaperService() {
 
     inner class ClockEngine : Engine(), SharedPreferences.OnSharedPreferenceChangeListener {
         private val handler = Handler(Looper.getMainLooper())
+        private val compositor = FrameCompositor(applicationContext)
         private var bg: Bitmap? = null
         private var fg: Bitmap? = null
         private var cfg = ClockCfg()
@@ -20,7 +24,7 @@ class DepthWallpaperService : WallpaperService() {
         private var h = 0
         private var visible = false
 
-        // Minute boundary pe redraw (seconds nahi dikhate, to battery bachti hai)
+        // Minute boundary par redraw (continuous rendering nahi, battery bachti hai)
         private val tick = object : Runnable {
             override fun run() {
                 drawFrame()
@@ -50,7 +54,7 @@ class DepthWallpaperService : WallpaperService() {
 
         override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
             if (key == "imgVer") reload() else cfg = Store.load(applicationContext)
-            drawFrame()
+            if (visible) drawFrame()
         }
 
         override fun onVisibilityChanged(v: Boolean) {
@@ -71,7 +75,7 @@ class DepthWallpaperService : WallpaperService() {
             val holder = surfaceHolder
             val canvas = try { holder.lockCanvas() } catch (e: Exception) { null } ?: return
             try {
-                ClockRenderer.draw(canvas, w, h, bg, fg, cfg)
+                compositor.draw(canvas, w, h, bg, fg, cfg)
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }

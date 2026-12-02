@@ -1,0 +1,171 @@
+package com.example.depthclock.render
+
+import android.graphics.*
+import com.example.depthclock.data.ClockCfg
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+
+/**
+ * Tier-1 glass (Canvas only, sab phones par chalta hai).
+ * Digits ka mask banakar uske andar: blurred background (frost) + tint + veil + grain + sheen,
+ * phir edge rims, aur halka shadow bahar. Sab offscreen software bitmaps mein hota hai.
+ * AGSL (Android 13+) refraction tier baad ke phase mein.
+ */
+class GlassRenderer {
+    private var layer: Bitmap? = null
+    private var tmp: Bitmap? = null
+    private var mask: Bitmap? = null
+    private var noiseShader: BitmapShader? = null
+
+    private val dstIn = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private val dstOut = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+    private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val fillPaint = Paint()
+
+    private fun ensure(b: Bitmap?, w: Int, h: Int): Bitmap {
+        if (b != null && b.width == w && b.height == h) return b
+        b?.recycle()
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun noise(): BitmapShader {
+        noiseShader?.let { return it }
+        val n = 128
+        val px = IntArray(n * n)
+        val rnd = java.util.Random(7)
+        for (i in px.indices) px[i] = Color.argb(rnd.nextInt(256), 255, 255, 255)
+        val b = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+        val s = BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        noiseShader = s
+        return s
+    }
+
+    private fun drawLines(c: Canvas, layout: ClockLayout, p: Paint, dx: Float, dy: Float) {
+        for (l in layout.lines) c.drawText(l.text, l.x + dx, l.baseline + dy, p)
+    }
+
+    private fun a(v: Float) = (v * 255f).toInt().coerceIn(0, 255)
+
+    /** blur = chhota (1/4 res) already-blurred background, screen ke center-crop ke saath align. */
+    fun draw(c: Canvas, w: Int, h: Int, layout: ClockLayout, cfg: ClockCfg, textPaint: Paint, blur: Bitmap) {
+        val size = layout.textSize
+        val pad = ceil(size * 0.06f).toInt() + 6
+        val rect = Rect(
+            floor(layout.bounds.left).toInt() - pad,
+            floor(layout.bounds.top).toInt() - pad,
+            ceil(layout.bounds.right).toInt() + pad,
+            ceil(layout.bounds.bottom).toInt() + pad
+        )
+        if (!rect.intersect(0, 0, w, h)) return
+        val rw = rect.width()
+        val rh = rect.height()
+        if (rw < 2 || rh < 2) return
+
+        val l = ensure(layer, rw, rh); layer = l
+        val t = ensure(tmp, rw, rh); tmp = t
+        val m = ensure(mask, rw, rh); mask = m
+        val lc = Canvas(l)
+        val tc = Canvas(t)
+        val mc = Canvas(m)
+        val dx = -rect.left.toFloat()
+        val dy = -rect.top.toFloat()
+        val rwF = rw.toFloat()
+        val rhF = rh.toFloat()
+
+        l.eraseColor(0)
+
+        // 1) mask: digits white
+        m.eraseColor(0)
+        textPaint.style = Paint.Style.FILL
+        textPaint.color = Color.WHITE
+        textPaint.shader = null
+        textPaint.maskFilter = null
+        drawLines(mc, layout, textPaint, dx, dy)
+
+        // 2) soft shadow (sirf digits ke bahar)
+        if (cfg.shadow > 0.01f) {
+            val r = max(2f, size * 0.03f)
+            textPaint.color = Color.argb(a(cfg.shadow * 0.45f), 0, 0, 0)
+            textPaint.maskFilter = BlurMaskFilter(r, BlurMaskFilter.Blur.NORMAL)
+            drawLines(lc, layout, textPaint, dx, dy + r * 0.7f)
+            textPaint.maskFilter = null
+            lc.drawBitmap(m, 0f, 0f, dstOut)
+        }
+
+        // 3) glass fill: blurred backdrop (halka magnify = refraction) + tint + frost + sheen
+        t.eraseColor(0)
+        val fx = blur.width / w.toFloat()
+        val fy = blur.height / h.toFloat()
+        val k = 1f + cfg.refraction * 0.06f
+        val cx = rect.exactCenterX() * fx
+        val cy = rect.exactCenterY() * fy
+        val hw = rw * fx / 2f / k
+        val hh = rh * fy / 2f / k
+        val src = Rect(
+            floor(cx - hw).toInt().coerceAtLeast(0),
+            floor(cy - hh).toInt().coerceAtLeast(0),
+            ceil(cx + hw).toInt().coerceAtMost(blur.width),
+            ceil(cy + hh).toInt().coerceAtMost(blur.height)
+        )
+        tc.drawBitmap(blur, src, Rect(0, 0, rw, rh), plain)
+        tc.drawColor(Color.argb(a(cfg.tintStrength), Color.red(cfg.tint), Color.green(cfg.tint), Color.blue(cfg.tint)))
+        tc.drawColor(Color.argb(a(cfg.frost * 0.22f), 255, 255, 255))
+
+        fillPaint.reset()
+        fillPaint.shader = noise()
+        fillPaint.alpha = a(cfg.frost * 0.30f)
+        tc.drawRect(0f, 0f, rwF, rhF, fillPaint)
+
+        if (cfg.reflection > 0.01f) {
+            fillPaint.reset()
+            fillPaint.shader = LinearGradient(
+                0f, 0f, rwF, rhF,
+                intArrayOf(
+                    Color.argb(a(cfg.reflection * 0.40f), 255, 255, 255),
+                    Color.argb(0, 255, 255, 255),
+                    Color.argb(a(cfg.reflection * 0.12f), 255, 255, 255)
+                ),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            )
+            tc.drawRect(0f, 0f, rwF, rhF, fillPaint)
+        }
+        fillPaint.reset()
+
+        tc.drawBitmap(m, 0f, 0f, dstIn)             // sirf digits ke andar
+        plain.alpha = a(cfg.opacity)
+        lc.drawBitmap(t, 0f, 0f, plain)             // transparency
+        plain.alpha = 255
+
+        // 4) edge highlights
+        if (cfg.edge > 0.01f) {
+            val d = max(1.5f, size * 0.011f)
+
+            // top-left bright rim
+            t.eraseColor(0)
+            tc.drawBitmap(m, 0f, 0f, null)
+            tc.drawBitmap(m, d, d, dstOut)
+            tc.drawColor(Color.argb(a(cfg.edge * 0.95f), 255, 255, 255), PorterDuff.Mode.SRC_IN)
+            lc.drawBitmap(t, 0f, 0f, null)
+
+            // bottom-right soft rim
+            t.eraseColor(0)
+            tc.drawBitmap(m, 0f, 0f, null)
+            tc.drawBitmap(m, -d * 0.8f, -d * 0.8f, dstOut)
+            tc.drawColor(Color.argb(a(cfg.edge * 0.40f), 255, 255, 255), PorterDuff.Mode.SRC_IN)
+            lc.drawBitmap(t, 0f, 0f, null)
+
+            // hairline all around (inner half)
+            t.eraseColor(0)
+            textPaint.style = Paint.Style.STROKE
+            textPaint.strokeWidth = max(1f, d * 0.6f)
+            textPaint.color = Color.argb(a(cfg.edge * 0.55f), 255, 255, 255)
+            drawLines(tc, layout, textPaint, dx, dy)
+            textPaint.style = Paint.Style.FILL
+            tc.drawBitmap(m, 0f, 0f, dstIn)
+            lc.drawBitmap(t, 0f, 0f, null)
+        }
+
+        c.drawBitmap(l, rect.left.toFloat(), rect.top.toFloat(), null)
+    }
+}

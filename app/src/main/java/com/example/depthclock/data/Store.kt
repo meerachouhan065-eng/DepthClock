@@ -1,0 +1,71 @@
+package com.example.depthclock.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.File
+
+object Store {
+    fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("cfg", Context.MODE_PRIVATE)
+
+    fun load(c: Context): ClockCfg {
+        val p = prefs(c)
+        val d = ClockCfg()
+        return ClockCfg(
+            x = p.getFloat("x", d.x),
+            y = p.getFloat("y", d.y),
+            size = p.getFloat("size", d.size),
+            lineSpacing = p.getFloat("lineSpacing", d.lineSpacing),
+            stacked = p.getBoolean("stacked", d.stacked),
+            h24 = p.getBoolean("h24", d.h24),
+            showDate = p.getBoolean("showDate", d.showDate),
+            font = p.getInt("font", d.font),
+            weight = p.getInt("weight", d.weight),
+            width = p.getInt("width", d.width),
+            glass = p.getBoolean("glass", d.glass),
+            color = p.getInt("color", d.color),
+            tint = p.getInt("tint", d.tint),
+            tintStrength = p.getFloat("tintStrength", d.tintStrength),
+            opacity = p.getFloat("opacity", d.opacity),
+            frost = p.getFloat("frost", d.frost),
+            blur = p.getFloat("blur", d.blur),
+            refraction = p.getFloat("refraction", d.refraction),
+            edge = p.getFloat("edge", d.edge),
+            reflection = p.getFloat("reflection", d.reflection),
+            shadow = p.getFloat("shadow", d.shadow)
+        )
+    }
+
+    fun save(c: Context, g: ClockCfg) {
+        prefs(c).edit()
+            .putFloat("x", g.x).putFloat("y", g.y).putFloat("size", g.size)
+            .putFloat("lineSpacing", g.lineSpacing)
+            .putBoolean("stacked", g.stacked).putBoolean("h24", g.h24)
+            .putBoolean("showDate", g.showDate)
+            .putInt("font", g.font).putInt("weight", g.weight).putInt("width", g.width)
+            .putBoolean("glass", g.glass).putInt("color", g.color)
+            .putInt("tint", g.tint).putFloat("tintStrength", g.tintStrength)
+            .putFloat("opacity", g.opacity).putFloat("frost", g.frost)
+            .putFloat("blur", g.blur).putFloat("refraction", g.refraction)
+            .putFloat("edge", g.edge).putFloat("reflection", g.reflection)
+            .putFloat("shadow", g.shadow)
+            .apply()
+    }
+
+    private fun bgFile(c: Context) = File(c.filesDir, "bg.jpg")
+    private fun fgFile(c: Context) = File(c.filesDir, "fg.png")
+
+    fun saveImages(c: Context, bg: Bitmap, fg: Bitmap) {
+        bgFile(c).outputStream().use { bg.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        fgFile(c).outputStream().use { fg.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        prefs(c).edit().putLong("imgVer", System.currentTimeMillis()).apply()
+    }
+
+    fun loadImages(c: Context): Pair<Bitmap, Bitmap>? {
+        if (!bgFile(c).exists() || !fgFile(c).exists()) return null
+        val b = BitmapFactory.decodeFile(bgFile(c).path) ?: return null
+        val f = BitmapFactory.decodeFile(fgFile(c).path) ?: return null
+        return b to f
+    }
+}
