@@ -17,6 +17,7 @@ import com.example.depthclock.data.ClockCfg
 import com.example.depthclock.data.Store
 import com.example.depthclock.fonts.FontCatalog
 import com.example.depthclock.render.FrameCompositor
+import com.example.depthclock.render.MaskRefiner
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
@@ -197,8 +198,8 @@ class MainActivity : Activity() {
         return ImageDecoder.decodeBitmap(src) { d, info, _ ->
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val m = maxOf(info.size.width, info.size.height)
-            if (m > 1600) {
-                val s = 1600f / m
+            if (m > 3200) {
+                val s = 3200f / m
                 d.setTargetSize((info.size.width * s).toInt(), (info.size.height * s).toInt())
             }
         }
@@ -209,17 +210,33 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Image load nahi hui: ${e.message}", Toast.LENGTH_LONG).show(); return
         }
         Toast.makeText(this, "Subject detect ho raha hai…", Toast.LENGTH_SHORT).show()
-        val opts = SubjectSegmenterOptions.Builder().enableForegroundBitmap().build()
+        val opts = SubjectSegmenterOptions.Builder()
+            .enableForegroundBitmap()
+            .enableForegroundConfidenceMask()
+            .build()
         SubjectSegmentation.getClient(opts)
             .process(InputImage.fromBitmap(bmp, 0))
             .addOnSuccessListener { r ->
-                val cut = r.foregroundBitmap
-                if (cut == null) {
-                    Toast.makeText(this, "Subject nahi mila", Toast.LENGTH_LONG).show()
-                } else {
-                    bg = bmp; fg = cut
-                    preview.invalidate()
-                    thread { Store.saveImages(applicationContext, bmp, cut) }
+                val basic = r.foregroundBitmap
+                val conf = r.foregroundConfidenceMask
+                thread {
+                    var refined: Bitmap? = null
+                    if (conf != null) {
+                        try { refined = MaskRefiner.cutout(bmp, conf) } catch (e: Throwable) { refined = null }
+                    }
+                    val cut = refined ?: basic
+                    runOnUiThread {
+                        if (cut == null) {
+                            Toast.makeText(this, "Subject nahi mila", Toast.LENGTH_LONG).show()
+                        } else {
+                            bg = bmp; fg = cut
+                            preview.invalidate()
+                            Toast.makeText(this,
+                                if (refined != null) "Subject mask: refined ✓" else "Subject mask: basic (refine nahi hua)",
+                                Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    if (cut != null) Store.saveImages(applicationContext, bmp, cut)
                 }
             }
             .addOnFailureListener { e ->

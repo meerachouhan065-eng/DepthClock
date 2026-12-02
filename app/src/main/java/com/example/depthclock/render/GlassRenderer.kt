@@ -16,6 +16,7 @@ class GlassRenderer {
     private var layer: Bitmap? = null
     private var tmp: Bitmap? = null
     private var mask: Bitmap? = null
+    private var erode: Bitmap? = null
     private var noiseShader: BitmapShader? = null
 
     private val dstIn = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
@@ -155,14 +156,20 @@ class GlassRenderer {
             tc.drawColor(Color.argb(a(cfg.edge * 0.40f), 255, 255, 255), PorterDuff.Mode.SRC_IN)
             lc.drawBitmap(t, 0f, 0f, null)
 
-            // hairline all around (inner half)
+            // hairline: mask minus eroded mask (stroke nahi, isliye glyph contours ke overlap se lines nahi aayengi)
+            val e = max(1f, d * 0.55f)
+            val er = ensure(erode, rw, rh); erode = er
+            val ec = Canvas(er)
+            er.eraseColor(0)
+            ec.drawBitmap(m, 0f, 0f, null)
+            ec.drawBitmap(m, e, 0f, dstIn)
+            ec.drawBitmap(m, -e, 0f, dstIn)
+            ec.drawBitmap(m, 0f, e, dstIn)
+            ec.drawBitmap(m, 0f, -e, dstIn)
             t.eraseColor(0)
-            textPaint.style = Paint.Style.STROKE
-            textPaint.strokeWidth = max(1f, d * 0.6f)
-            textPaint.color = Color.argb(a(cfg.edge * 0.55f), 255, 255, 255)
-            drawLines(tc, layout, textPaint, dx, dy)
-            textPaint.style = Paint.Style.FILL
-            tc.drawBitmap(m, 0f, 0f, dstIn)
+            tc.drawBitmap(m, 0f, 0f, null)
+            tc.drawBitmap(er, 0f, 0f, dstOut)
+            tc.drawColor(Color.argb(a(cfg.edge * 0.55f), 255, 255, 255), PorterDuff.Mode.SRC_IN)
             lc.drawBitmap(t, 0f, 0f, null)
         }
 

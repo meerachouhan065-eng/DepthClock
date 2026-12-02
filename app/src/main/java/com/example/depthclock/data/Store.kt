@@ -53,11 +53,11 @@ object Store {
             .apply()
     }
 
-    private fun bgFile(c: Context) = File(c.filesDir, "bg.jpg")
+    private fun bgFile(c: Context) = File(c.filesDir, "bg.png")
     private fun fgFile(c: Context) = File(c.filesDir, "fg.png")
 
     fun saveImages(c: Context, bg: Bitmap, fg: Bitmap) {
-        bgFile(c).outputStream().use { bg.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bgFile(c).outputStream().use { bg.compress(Bitmap.CompressFormat.PNG, 100, it) }
         fgFile(c).outputStream().use { fg.compress(Bitmap.CompressFormat.PNG, 100, it) }
         prefs(c).edit().putLong("imgVer", System.currentTimeMillis()).apply()
     }
