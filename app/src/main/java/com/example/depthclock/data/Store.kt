@@ -24,9 +24,8 @@ object Store {
             weight = p.getInt("weight", d.weight),
             width = p.getInt("width", d.width),
             face = p.getInt("face", d.face),
-            uiRowGap = p.getFloat("uiRowGap", p.getFloat("lineSpacing", d.uiRowGap)),
+            uiColumnVerticalGap = p.getFloat("uiColumnVerticalGap", p.getFloat("uiRowGap", d.uiColumnVerticalGap)),
             uiDigitGap = p.getFloat("uiDigitGap", d.uiDigitGap),
-            uiStaggerX = p.getFloat("uiStaggerX", d.uiStaggerX),
             dateScale = p.getFloat("dateScale", d.dateScale),
             dateOffsetY = p.getFloat("dateOffsetY", d.dateOffsetY),
             glass = p.getBoolean("glass", d.glass),
@@ -58,9 +57,8 @@ object Store {
             .putBoolean("showDate", g.showDate)
             .putInt("font", g.font).putInt("weight", g.weight).putInt("width", g.width)
             .putInt("face", g.face)
-            .putFloat("uiRowGap", g.uiRowGap)
+            .putFloat("uiColumnVerticalGap", g.uiColumnVerticalGap)
             .putFloat("uiDigitGap", g.uiDigitGap)
-            .putFloat("uiStaggerX", g.uiStaggerX)
             .putFloat("dateScale", g.dateScale)
             .putFloat("dateOffsetY", g.dateOffsetY)
             .putBoolean("glass", g.glass).putInt("color", g.color)

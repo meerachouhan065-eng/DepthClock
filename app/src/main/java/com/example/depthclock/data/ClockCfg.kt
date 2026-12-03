@@ -17,9 +17,8 @@ data class ClockCfg(
     val weight: Int = 300,            // variable fonts only
     val width: Int = 100,             // variable fonts only (Roboto Flex has a width axis)
     val face: Int = 0,                // 0 = classic, 1 = One UI inspired staggered digits
-    val uiRowGap: Float = 0.60f,       // One UI face: vertical distance between HH and MM, in digit sizes
-    val uiDigitGap: Float = 0.55f,     // One UI face: horizontal distance between digits in each pair
-    val uiStaggerX: Float = 0.18f,     // One UI face: lower pair horizontal offset, in digit sizes
+    val uiColumnVerticalGap: Float = 0.30f, // One UI face: left pair down / right pair up, in digit sizes
+    val uiDigitGap: Float = 0.55f,     // One UI face: horizontal distance between digit columns
     val dateScale: Float = 0.10f,      // compact date size, fraction of clock digit size
     val dateOffsetY: Float = -0.06f,   // date baseline offset from digit bounds, in digit sizes
     // style

@@ -133,7 +133,7 @@ class FrameCompositor(private val ctx: Context) {
         if (stale) {
             val lay = ClockLayoutEngine.build(ctx, w, h, cfg, now, textPaint, datePaint)
             layout = lay
-            adaptive = if (cfg.autoColor) AdaptiveColor.analyze(bgF, fgF, lay.bounds, cfg)
+            adaptive = if (cfg.autoColor) AdaptiveColor.analyze(bgF, fgF, lay.bounds, cfg, mx, my)
                 else AdaptiveColor.Result(cfg.color, cfg.tint)
             glassDrawn = cfg.glass && bgF != null && bgSrc != null
             if (glassDrawn) {
