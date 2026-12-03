@@ -19,6 +19,7 @@ data class ClockCfg(
     // style
     val glass: Boolean = true,        // false = solid
     val color: Int = Color.WHITE,     // solid colour
+    val autoColor: Boolean = true,    // adapt to the wallpaper; false keeps manual colors
     // glass material
     val tint: Int = 0xFFB9B4F0.toInt(),
     val tintStrength: Float = 0.42f,

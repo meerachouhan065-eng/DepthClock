@@ -39,6 +39,7 @@ class FrameCompositor(private val ctx: Context) {
     private var clockBg = ""
     private var layout: ClockLayout? = null
     private var glassDrawn = false
+    private var adaptive = AdaptiveColor.Result(Color.WHITE, Color.WHITE)
 
     /** Center-crop to fw x fh; bade downscale ko 2x steps mein karta hai, phir final bilinear. */
     private fun fitBitmap(src: Bitmap, fw: Int, fh: Int): Bitmap {
@@ -129,9 +130,12 @@ class FrameCompositor(private val ctx: Context) {
         if (stale) {
             val lay = ClockLayoutEngine.build(ctx, w, h, cfg, now, textPaint, datePaint)
             layout = lay
+            adaptive = if (cfg.autoColor) AdaptiveColor.analyze(bgF, fg?.let { fgFitted(it, w + 2 * mx, h + 2 * my) }, lay.bounds, cfg)
+                else AdaptiveColor.Result(cfg.color, cfg.tint)
             glassDrawn = cfg.glass && bgF != null && bgSrc != null
             if (glassDrawn) {
-                glass.render(w, h, lay, cfg, textPaint, blurred(bgF!!, bgSrc!!, w, h, cfg, mx, my))
+                glass.render(w, h, lay, if (cfg.autoColor) cfg.copy(tint = adaptive.tint) else cfg,
+                    textPaint, blurred(bgF!!, bgSrc!!, w, h, cfg, mx, my))
             }
             clockCfg = cfg
             clockMinute = minute
@@ -146,12 +150,12 @@ class FrameCompositor(private val ctx: Context) {
         if (glassDrawn) {
             glass.blit(c)
         } else {
-            textPaint.color = cfg.color
+            textPaint.color = adaptive.text
             for (l in lay.lines) c.drawText(l.text, l.x, l.baseline, textPaint)
         }
         val date = lay.date
         if (date != null) {
-            datePaint.color = if (glassDrawn) Color.argb(235, 255, 255, 255) else cfg.color
+            datePaint.color = if (glassDrawn) Color.argb(235, 255, 255, 255) else adaptive.text
             c.drawText(date.text, date.x, date.baseline, datePaint)
         }
         c.restore()

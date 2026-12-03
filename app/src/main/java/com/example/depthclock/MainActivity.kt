@@ -233,6 +233,7 @@ class MainActivity : Activity() {
 
         root.addView(section("Style"))
         root.addView(toggle("Glass clock (off = solid)", cfg.glass) { update(cfg.copy(glass = it)) })
+        root.addView(toggle("Auto colour (off = manual colours below)", cfg.autoColor) { update(cfg.copy(autoColor = it)) })
         root.addView(TextView(this).apply { text = "Solid colour (aur solid mode ki date)"; setPadding(0, dp(8), 0, dp(4)) })
         root.addView(colorRow(intArrayOf(
             Color.WHITE, Color.BLACK, 0xFFFFD54F.toInt(), 0xFFFF8A80.toInt(),
