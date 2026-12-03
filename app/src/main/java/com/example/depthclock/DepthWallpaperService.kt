@@ -8,7 +8,9 @@ import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import com.example.depthclock.data.ClockCfg
 import com.example.depthclock.data.Store
+import com.example.depthclock.motion.TiltController
 import com.example.depthclock.render.FrameCompositor
+import java.util.Date
 
 class DepthWallpaperService : WallpaperService() {
 
@@ -23,8 +25,16 @@ class DepthWallpaperService : WallpaperService() {
         private var w = 0
         private var h = 0
         private var visible = false
+        private var tiltX = 0f
+        private var tiltY = 0f
 
-        // Minute boundary par redraw (continuous rendering nahi, battery bachti hai)
+        private val tilt = TiltController(applicationContext) { x, y ->
+            tiltX = x
+            tiltY = y
+            if (visible) drawFrame()
+        }
+
+        // Minute boundary par redraw (continuous rendering nahi)
         private val tick = object : Runnable {
             override fun run() {
                 drawFrame()
@@ -44,6 +54,7 @@ class DepthWallpaperService : WallpaperService() {
         override fun onDestroy() {
             Store.prefs(applicationContext).unregisterOnSharedPreferenceChangeListener(this)
             handler.removeCallbacksAndMessages(null)
+            tilt.stop()
             super.onDestroy()
         }
 
@@ -52,14 +63,28 @@ class DepthWallpaperService : WallpaperService() {
             Store.loadImages(applicationContext)?.let { bg = it.first; fg = it.second }
         }
 
+        private fun applyTilt() {
+            tilt.smooth = cfg.tiltSmooth
+            tilt.invert = cfg.tiltInvert
+            if (visible && cfg.tilt) {
+                tilt.start()
+            } else {
+                tilt.stop()
+                tiltX = 0f
+                tiltY = 0f
+            }
+        }
+
         override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
             if (key == "imgVer") reload() else cfg = Store.load(applicationContext)
+            applyTilt()
             if (visible) drawFrame()
         }
 
         override fun onVisibilityChanged(v: Boolean) {
             visible = v
             handler.removeCallbacks(tick)
+            applyTilt()
             if (v) tick.run()
         }
 
@@ -73,9 +98,12 @@ class DepthWallpaperService : WallpaperService() {
         private fun drawFrame() {
             if (w == 0 || h == 0) return
             val holder = surfaceHolder
-            val canvas = try { holder.lockCanvas() } catch (e: Exception) { null } ?: return
+            // Hardware canvas (smooth tilt ke liye); na mile to software
+            val canvas = try { holder.lockHardwareCanvas() } catch (e: Exception) {
+                try { holder.lockCanvas() } catch (e2: Exception) { null }
+            } ?: return
             try {
-                compositor.draw(canvas, w, h, bg, fg, cfg)
+                compositor.draw(canvas, w, h, bg, fg, cfg, Date(), tiltX, tiltY)
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }

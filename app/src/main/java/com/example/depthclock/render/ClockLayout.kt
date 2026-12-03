@@ -69,7 +69,7 @@ object ClockLayoutEngine {
         FontCatalog.apply(ctx, datePaint, cfg)
         if (cfg.showDate) {
             val d = SimpleDateFormat("EEE, d MMM", loc).format(now)
-            date = ClockLayout.Line(d, cx, bounds.top - size * 0.10f)
+            date = ClockLayout.Line(d, cx, bounds.top - size * 0.14f)
         }
         return ClockLayout(lines, bounds, size, date)
     }

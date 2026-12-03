@@ -9,8 +9,8 @@ android {
         applicationId = "com.example.depthclock"
         minSdk = 28
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3-sharp"
+        versionCode = 5
+        versionName = "0.4.1-ui"
     }
     signingConfigs {
         getByName("debug") {

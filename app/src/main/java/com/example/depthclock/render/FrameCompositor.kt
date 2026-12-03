@@ -12,11 +12,13 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Draw order: 1) background  2) clock (glass ya solid)  3) subject cutout.
- * Images screen size par ek baar "fit" hoti hain (halving se, taaki patli lines dotted na hon) aur cache hoti hain.
+ * Layers: 1) background  2) clock (glass ya solid)  3) subject cutout.
+ * Tilt: image (bg + subject) ek saath hilti hai, clock alag (ulte) -> parallax. Image ko margin ke saath
+ * fit karte hain taaki kinaare khaali na dikhein. Clock layer cache hoti hai, har frame sirf translate+blit.
  */
 class FrameCompositor(private val ctx: Context) {
     private val S = 4   // blur bitmap 1/4 resolution par
+    private val MARGIN = 0.05f
 
     private val imgPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint()
@@ -30,9 +32,17 @@ class FrameCompositor(private val ctx: Context) {
     private var blurSmall: Bitmap? = null
     private var blurKey = ""
 
-    /** Center-crop to w x h; bade downscale ko 2x steps mein karta hai (box-average jaisa), phir final bilinear. */
-    private fun fitBitmap(src: Bitmap, w: Int, h: Int): Bitmap {
-        var cs = max(w / src.width.toFloat(), h / src.height.toFloat())
+    private var clockCfg: ClockCfg? = null
+    private var clockMinute = -1L
+    private var clockW = 0
+    private var clockH = 0
+    private var clockBg = ""
+    private var layout: ClockLayout? = null
+    private var glassDrawn = false
+
+    /** Center-crop to fw x fh; bade downscale ko 2x steps mein karta hai, phir final bilinear. */
+    private fun fitBitmap(src: Bitmap, fw: Int, fh: Int): Bitmap {
+        var cs = max(fw / src.width.toFloat(), fh / src.height.toFloat())
         var cur = src
         while (cs < 0.5f) {
             val nw = max(1, cur.width / 2)
@@ -42,68 +52,108 @@ class FrameCompositor(private val ctx: Context) {
             cur = next
             cs *= 2f
         }
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val out = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
         val m = Matrix()
         m.postScale(cs, cs)
-        m.postTranslate((w - cur.width * cs) / 2f, (h - cur.height * cs) / 2f)
+        m.postTranslate((fw - cur.width * cs) / 2f, (fh - cur.height * cs) / 2f)
         Canvas(out).drawBitmap(cur, m, imgPaint)
         if (cur !== src) cur.recycle()
         return out
     }
 
-    private fun bgFitted(bg: Bitmap, w: Int, h: Int): Bitmap {
-        val key = "${System.identityHashCode(bg)}:${bg.width}x${bg.height}:$w:$h"
+    private fun bgFitted(bg: Bitmap, fw: Int, fh: Int): Bitmap {
+        val key = "${System.identityHashCode(bg)}:${bg.width}x${bg.height}:$fw:$fh"
         val c = bgFit
         if (c != null && key == bgFitKey) return c
-        val out = fitBitmap(bg, w, h)
-        bgFit = out; bgFitKey = key
+        val out = fitBitmap(bg, fw, fh)
+        bgFit = out
+        bgFitKey = key
         return out
     }
 
-    private fun fgFitted(fg: Bitmap, w: Int, h: Int): Bitmap {
-        val key = "${System.identityHashCode(fg)}:${fg.width}x${fg.height}:$w:$h"
+    private fun fgFitted(fg: Bitmap, fw: Int, fh: Int): Bitmap {
+        val key = "${System.identityHashCode(fg)}:${fg.width}x${fg.height}:$fw:$fh"
         val c = fgFit
         if (c != null && key == fgFitKey) return c
-        val out = fitBitmap(fg, w, h)
-        fgFit = out; fgFitKey = key
+        val out = fitBitmap(fg, fw, fh)
+        fgFit = out
+        fgFitKey = key
         return out
     }
 
-    fun draw(c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg, now: Date = Date()) {
+    /** tiltX/tiltY in [-1, 1]. */
+    fun draw(
+        c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg,
+        now: Date = Date(), tiltX: Float = 0f, tiltY: Float = 0f
+    ) {
         c.drawColor(Color.BLACK)
-        val bgF = bg?.let { bgFitted(it, w, h) }
-        if (bgF != null) c.drawBitmap(bgF, 0f, 0f, null)
-        drawClock(c, w, h, bgF, bg, cfg, now)
-        if (fg != null) c.drawBitmap(fgFitted(fg, w, h), 0f, 0f, null)
+        val mx = if (cfg.tilt) (w * MARGIN).roundToInt() else 0
+        val my = if (cfg.tilt) (h * MARGIN).roundToInt() else 0
+        val tx = if (cfg.tilt) tiltX else 0f
+        val ty = if (cfg.tilt) tiltY else 0f
+
+        val ix = -tx * cfg.tiltImage * mx - mx
+        val iy = -ty * cfg.tiltImage * my - my
+        val cdx = tx * cfg.tiltClock * w * 0.06f
+        val cdy = ty * cfg.tiltClock * w * 0.06f
+
+        val bgF = bg?.let { bgFitted(it, w + 2 * mx, h + 2 * my) }
+        if (bgF != null) c.drawBitmap(bgF, ix, iy, null)
+        drawClock(c, w, h, bgF, bg, cfg, now, cdx, cdy, mx, my)
+        if (fg != null) c.drawBitmap(fgFitted(fg, w + 2 * mx, h + 2 * my), ix, iy, null)
     }
 
-    private fun blurred(bgF: Bitmap, bgSrc: Bitmap, w: Int, h: Int, cfg: ClockCfg): Bitmap {
+    private fun blurred(bgF: Bitmap, bgSrc: Bitmap, w: Int, h: Int, cfg: ClockCfg, mx: Int, my: Int): Bitmap {
         val sw = max(1, w / S)
         val sh = max(1, h / S)
         val r = max(0, (cfg.blur * 0.015f * h / S).roundToInt())
-        val key = "${System.identityHashCode(bgSrc)}:$w:$h:$r"
+        val key = "${System.identityHashCode(bgSrc)}:$w:$h:$r:$mx"
         val cached = blurSmall
         if (cached != null && key == blurKey) return cached
-        val small = Bitmap.createScaledBitmap(bgF, sw, sh, true)
+        val crop = if (mx > 0 || my > 0) Bitmap.createBitmap(bgF, mx, my, w, h) else bgF
+        val small = Bitmap.createScaledBitmap(crop, sw, sh, true)
+        if (crop !== bgF && crop !== small) crop.recycle()
         val out = if (r >= 1) BlurUtil.boxBlur(small, r) else small
         blurSmall = out
         blurKey = key
         return out
     }
 
-    private fun drawClock(c: Canvas, w: Int, h: Int, bgF: Bitmap?, bgSrc: Bitmap?, cfg: ClockCfg, now: Date) {
-        val layout = ClockLayoutEngine.build(ctx, w, h, cfg, now, textPaint, datePaint)
-        val useGlass = cfg.glass && bgF != null && bgSrc != null
-        if (useGlass) {
-            glass.draw(c, w, h, layout, cfg, textPaint, blurred(bgF!!, bgSrc!!, w, h, cfg))
+    private fun drawClock(
+        c: Canvas, w: Int, h: Int, bgF: Bitmap?, bgSrc: Bitmap?, cfg: ClockCfg, now: Date,
+        dx: Float, dy: Float, mx: Int, my: Int
+    ) {
+        val minute = now.time / 60000L
+        val stale = layout == null || clockCfg != cfg || clockMinute != minute ||
+            clockW != w || clockH != h || clockBg != bgFitKey
+        if (stale) {
+            val lay = ClockLayoutEngine.build(ctx, w, h, cfg, now, textPaint, datePaint)
+            layout = lay
+            glassDrawn = cfg.glass && bgF != null && bgSrc != null
+            if (glassDrawn) {
+                glass.render(w, h, lay, cfg, textPaint, blurred(bgF!!, bgSrc!!, w, h, cfg, mx, my))
+            }
+            clockCfg = cfg
+            clockMinute = minute
+            clockW = w
+            clockH = h
+            clockBg = bgFitKey
+        }
+        val lay = layout ?: return
+
+        c.save()
+        c.translate(dx, dy)
+        if (glassDrawn) {
+            glass.blit(c)
         } else {
             textPaint.color = cfg.color
-            for (l in layout.lines) c.drawText(l.text, l.x, l.baseline, textPaint)
+            for (l in lay.lines) c.drawText(l.text, l.x, l.baseline, textPaint)
         }
-        val date = layout.date
+        val date = lay.date
         if (date != null) {
-            datePaint.color = if (useGlass) Color.argb(235, 255, 255, 255) else cfg.color
+            datePaint.color = if (glassDrawn) Color.argb(235, 255, 255, 255) else cfg.color
             c.drawText(date.text, date.x, date.baseline, datePaint)
         }
+        c.restore()
     }
 }

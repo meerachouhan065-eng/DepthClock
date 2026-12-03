@@ -12,15 +12,19 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.*
 import com.example.depthclock.data.ClockCfg
+import com.example.depthclock.data.GlassPresets
 import com.example.depthclock.data.Store
 import com.example.depthclock.fonts.FontCatalog
+import com.example.depthclock.motion.TiltController
 import com.example.depthclock.render.FrameCompositor
 import com.example.depthclock.render.MaskRefiner
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
+import java.util.Date
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
@@ -31,6 +35,11 @@ class MainActivity : Activity() {
     private lateinit var preview: PreviewView
     private lateinit var compositor: FrameCompositor
     private lateinit var fontSpinner: Spinner
+    private lateinit var tilt: TiltController
+    private lateinit var scroll: ScrollView
+    private lateinit var controls: LinearLayout
+    private var tiltX = 0f
+    private var tiltY = 0f
     private val reqPick = 1
     private val reqFont = 2
 
@@ -38,8 +47,36 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         cfg = Store.load(this)
         compositor = FrameCompositor(applicationContext)
+        tilt = TiltController(this) { x, y ->
+            tiltX = x
+            tiltY = y
+            preview.invalidate()
+        }
         Store.loadImages(this)?.let { bg = it.first; fg = it.second }
         buildUi()
+        syncTilt()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncTilt()
+    }
+
+    override fun onPause() {
+        tilt.stop()
+        super.onPause()
+    }
+
+    private fun syncTilt() {
+        tilt.smooth = cfg.tiltSmooth
+        tilt.invert = cfg.tiltInvert
+        if (cfg.tilt) {
+            tilt.start()
+        } else {
+            tilt.stop()
+            tiltX = 0f
+            tiltY = 0f
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -47,6 +84,7 @@ class MainActivity : Activity() {
     private fun update(n: ClockCfg) {
         cfg = n
         Store.save(this, cfg)
+        syncTilt()
         preview.invalidate()
     }
 
@@ -97,22 +135,73 @@ class MainActivity : Activity() {
         return row
     }
 
-    // ---------- UI ----------
-    private fun buildUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(24), dp(16), dp(32))
+    private fun presetRows(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for (rowStart in intArrayOf(0, 2)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (i in rowStart until rowStart + 2) {
+                row.addView(button(GlassPresets.names[i]) {
+                    update(GlassPresets.apply(cfg, i))
+                    rebuildControls()
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            box.addView(row)
         }
-        val dm = resources.displayMetrics
-        val pw = (dm.widthPixels * 0.55f).toInt()
-        val ph = pw * dm.heightPixels / dm.widthPixels
-        preview = PreviewView(this)
-        root.addView(preview, LinearLayout.LayoutParams(pw, ph).apply {
-            gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(12)
-        })
+        return box
+    }
 
+    // ---------- UI ----------
+    // Preview card upar fixed rehta hai, sirf neeche ke controls scroll hote hain.
+    private fun buildUi() {
+        val dm = resources.displayMetrics
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFFAFAFA.toInt())
+        }
+        val holder = FrameLayout(this).apply { setPadding(0, dp(28), 0, dp(10)) }
+        val pw = (dm.widthPixels * 0.36f).toInt()
+        val ph = pw * dm.heightPixels / dm.widthPixels
+        preview = PreviewView(this).apply {
+            elevation = dp(4).toFloat()
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(14).toFloat())
+                }
+            }
+            clipToOutline = true
+        }
+        holder.addView(preview, FrameLayout.LayoutParams(pw, ph, Gravity.CENTER_HORIZONTAL))
+        outer.addView(holder, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(32))
+        }
+        scroll = ScrollView(this).apply { addView(controls) }
+        outer.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        buildControls()
+        setContentView(outer)
+    }
+
+    /** Controls dobara banata hai (preset/reset ke baad) aur scroll position wahi rakhta hai. */
+    private fun rebuildControls() {
+        val y = scroll.scrollY
+        controls.removeAllViews()
+        buildControls()
+        scroll.post { scroll.scrollTo(0, y) }
+    }
+
+    private fun buildControls() {
+        val root = controls
+        root.addView(TextView(this).apply {
+            text = "Tilt test: phone thoda jhukao, upar card hilega."
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
         root.addView(button("1) Portrait image chuno (subject auto-detect)") { pickImage() })
-        root.addView(button("Reference jaisa preset (sab reset)") { update(ClockCfg()); recreate() })
+        root.addView(button("Reference jaisa preset (sab reset)") { update(ClockCfg()); rebuildControls() })
 
         root.addView(section("Position & size"))
         root.addView(seek("Clock X", cfg.x, 0f, 1f) { update(cfg.copy(x = it)) })
@@ -144,11 +233,14 @@ class MainActivity : Activity() {
 
         root.addView(section("Style"))
         root.addView(toggle("Glass clock (off = solid)", cfg.glass) { update(cfg.copy(glass = it)) })
-        root.addView(TextView(this).apply { text = "Solid colour (aur date ka colour)"; setPadding(0, dp(8), 0, dp(4)) })
+        root.addView(TextView(this).apply { text = "Solid colour (aur solid mode ki date)"; setPadding(0, dp(8), 0, dp(4)) })
         root.addView(colorRow(intArrayOf(
             Color.WHITE, Color.BLACK, 0xFFFFD54F.toInt(), 0xFFFF8A80.toInt(),
             0xFF80D8FF.toInt(), 0xFFB9F6CA.toInt(), 0xFFEA80FC.toInt()
         )) { update(cfg.copy(color = it)) })
+
+        root.addView(section("Glass presets"))
+        root.addView(presetRows())
 
         root.addView(section("Glass material"))
         root.addView(TextView(this).apply { text = "Glass tint"; setPadding(0, 0, 0, dp(4)) })
@@ -157,6 +249,7 @@ class MainActivity : Activity() {
             0xFF8E93A6.toInt(), 0xFFF0B8CF.toInt(), 0xFFA8E6CF.toInt()
         )) { update(cfg.copy(tint = it)) })
         root.addView(seek("Tint strength", cfg.tintStrength, 0f, 1f) { update(cfg.copy(tintStrength = it)) })
+        root.addView(seek("Brightness lift (dark background par halka karo)", cfg.lift, 0f, 1f) { update(cfg.copy(lift = it)) })
         root.addView(seek("Transparency (right = zyada opaque)", cfg.opacity, 0.2f, 1f) { update(cfg.copy(opacity = it)) })
         root.addView(seek("Frost", cfg.frost, 0f, 1f) { update(cfg.copy(frost = it)) })
         root.addView(seek("Blur", cfg.blur, 0f, 1f) { update(cfg.copy(blur = it)) })
@@ -165,14 +258,20 @@ class MainActivity : Activity() {
         root.addView(seek("Reflection (sheen)", cfg.reflection, 0f, 1f) { update(cfg.copy(reflection = it)) })
         root.addView(seek("Shadow", cfg.shadow, 0f, 1f) { update(cfg.copy(shadow = it)) })
 
+        root.addView(section("Tilt effect"))
+        root.addView(toggle("Tilt parallax on", cfg.tilt) { update(cfg.copy(tilt = it)) })
+        root.addView(seek("Image movement", cfg.tiltImage, 0f, 1f) { update(cfg.copy(tiltImage = it)) })
+        root.addView(seek("Clock movement", cfg.tiltClock, 0f, 1f) { update(cfg.copy(tiltClock = it)) })
+        root.addView(seek("Smoothness (right = zyada smooth)", cfg.tiltSmooth, 0f, 1f) { update(cfg.copy(tiltSmooth = it)) })
+        root.addView(toggle("Direction invert", cfg.tiltInvert) { update(cfg.copy(tiltInvert = it)) })
+
         root.addView(section("Wallpaper"))
         root.addView(button("2) Live wallpaper set karo (Home / Lock / Both)") { setWallpaper() })
-        setContentView(ScrollView(this).apply { addView(root) })
     }
 
     inner class PreviewView(ctx: Context) : View(ctx) {
         override fun onDraw(canvas: Canvas) {
-            compositor.draw(canvas, width, height, bg, fg, cfg)
+            compositor.draw(canvas, width, height, bg, fg, cfg, Date(), tiltX, tiltY)
         }
     }
 

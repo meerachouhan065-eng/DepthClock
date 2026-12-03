@@ -17,12 +17,15 @@ class GlassRenderer {
     private var tmp: Bitmap? = null
     private var mask: Bitmap? = null
     private var erode: Bitmap? = null
+    private var outLayer: Bitmap? = null
+    private var outRect: Rect? = null
     private var noiseShader: BitmapShader? = null
 
     private val dstIn = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val dstOut = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
     private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
     private val fillPaint = Paint()
+    private val liftPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     private fun ensure(b: Bitmap?, w: Int, h: Int): Bitmap {
         if (b != null && b.width == w && b.height == h) return b
@@ -49,7 +52,16 @@ class GlassRenderer {
     private fun a(v: Float) = (v * 255f).toInt().coerceIn(0, 255)
 
     /** blur = chhota (1/4 res) already-blurred background, screen ke center-crop ke saath align. */
-    fun draw(c: Canvas, w: Int, h: Int, layout: ClockLayout, cfg: ClockCfg, textPaint: Paint, blur: Bitmap) {
+    /** Cached layer par blit karo (tilt ke dauraan har frame sasta). */
+    fun blit(c: Canvas) {
+        val l = outLayer ?: return
+        val r = outRect ?: return
+        c.drawBitmap(l, r.left.toFloat(), r.top.toFloat(), null)
+    }
+
+    /** Glass layer banata hai (heavy). Sirf tab call karo jab clock/settings/minute badle. */
+    fun render(w: Int, h: Int, layout: ClockLayout, cfg: ClockCfg, textPaint: Paint, blur: Bitmap) {
+        outRect = null
         val size = layout.textSize
         val pad = ceil(size * 0.06f).toInt() + 6
         val rect = Rect(
@@ -109,7 +121,17 @@ class GlassRenderer {
             ceil(cx + hw).toInt().coerceAtMost(blur.width),
             ceil(cy + hh).toInt().coerceAtMost(blur.height)
         )
-        tc.drawBitmap(blur, src, Rect(0, 0, rw, rh), plain)
+        liftPaint.colorFilter = if (cfg.lift > 0.01f) {
+            val sc = 1f + cfg.lift * 0.5f
+            val off = cfg.lift * 48f
+            ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+                sc, 0f, 0f, 0f, off,
+                0f, sc, 0f, 0f, off,
+                0f, 0f, sc, 0f, off,
+                0f, 0f, 0f, 1f, 0f
+            )))
+        } else null
+        tc.drawBitmap(blur, src, Rect(0, 0, rw, rh), liftPaint)
         tc.drawColor(Color.argb(a(cfg.tintStrength), Color.red(cfg.tint), Color.green(cfg.tint), Color.blue(cfg.tint)))
         tc.drawColor(Color.argb(a(cfg.frost * 0.22f), 255, 255, 255))
 
@@ -173,6 +195,7 @@ class GlassRenderer {
             lc.drawBitmap(t, 0f, 0f, null)
         }
 
-        c.drawBitmap(l, rect.left.toFloat(), rect.top.toFloat(), null)
+        outLayer = l
+        outRect = rect
     }
 }

@@ -21,12 +21,19 @@ data class ClockCfg(
     val color: Int = Color.WHITE,     // solid colour
     // glass material
     val tint: Int = 0xFFB9B4F0.toInt(),
-    val tintStrength: Float = 0.30f,
-    val opacity: Float = 0.80f,
-    val frost: Float = 0.35f,
+    val tintStrength: Float = 0.42f,
+    val opacity: Float = 0.85f,
+    val frost: Float = 0.45f,
     val blur: Float = 0.35f,
     val refraction: Float = 0.30f,
     val edge: Float = 0.60f,
     val reflection: Float = 0.35f,
-    val shadow: Float = 0.15f
+    val shadow: Float = 0.15f,
+    val lift: Float = 0.35f,          // glass ke andar brightness (dark backgrounds ke liye)
+    // tilt / parallax
+    val tilt: Boolean = true,
+    val tiltImage: Float = 0.5f,      // image (bg+subject) kitni hilegi
+    val tiltClock: Float = 0.8f,      // clock kitna hilega (image ke ulte)
+    val tiltSmooth: Float = 0.5f,     // zyada = zyada smooth/slow
+    val tiltInvert: Boolean = false
 )

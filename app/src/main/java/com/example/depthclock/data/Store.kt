@@ -33,7 +33,13 @@ object Store {
             refraction = p.getFloat("refraction", d.refraction),
             edge = p.getFloat("edge", d.edge),
             reflection = p.getFloat("reflection", d.reflection),
-            shadow = p.getFloat("shadow", d.shadow)
+            shadow = p.getFloat("shadow", d.shadow),
+            lift = p.getFloat("lift", d.lift),
+            tilt = p.getBoolean("tilt", d.tilt),
+            tiltImage = p.getFloat("tiltImage", d.tiltImage),
+            tiltClock = p.getFloat("tiltClock", d.tiltClock),
+            tiltSmooth = p.getFloat("tiltSmooth", d.tiltSmooth),
+            tiltInvert = p.getBoolean("tiltInvert", d.tiltInvert)
         )
     }
 
@@ -50,6 +56,10 @@ object Store {
             .putFloat("blur", g.blur).putFloat("refraction", g.refraction)
             .putFloat("edge", g.edge).putFloat("reflection", g.reflection)
             .putFloat("shadow", g.shadow)
+            .putFloat("lift", g.lift)
+            .putBoolean("tilt", g.tilt).putFloat("tiltImage", g.tiltImage)
+            .putFloat("tiltClock", g.tiltClock).putFloat("tiltSmooth", g.tiltSmooth)
+            .putBoolean("tiltInvert", g.tiltInvert)
             .apply()
     }
 
