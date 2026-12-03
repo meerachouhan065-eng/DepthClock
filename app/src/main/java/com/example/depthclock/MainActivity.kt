@@ -220,10 +220,10 @@ class MainActivity : Activity() {
         })
         if (cfg.face == 1) {
             root.addView(section("One UI spacing"))
-            root.addView(seek("One UI: left column height offset", cfg.uiLeftDrop, -0.10f, 0.35f) {
+            root.addView(seek("One UI: top row height offset", cfg.uiLeftDrop, -0.10f, 0.35f) {
                 update(cfg.copy(uiLeftDrop = it))
             })
-            root.addView(seek("One UI: horizontal digit gap", cfg.uiColumnGap, 0.35f, 1.40f) {
+            root.addView(seek("One UI: lower row horizontal offset", cfg.uiColumnGap, -0.40f, 0.80f) {
                 update(cfg.copy(uiColumnGap = it))
             })
         }

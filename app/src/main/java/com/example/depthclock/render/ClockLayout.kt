@@ -44,18 +44,10 @@ object ClockLayoutEngine {
         val digitH = r.height().toFloat()
 
         if (cfg.face == 1) {
-            val chars = "$hh$mm"
-            val col = size * cfg.uiColumnGap
             val row = size * cfg.lineSpacing
-            val leftX = cx - col * 0.5f
-            val rightX = cx + col * 0.5f
-            val topY = cy - row * 0.5f
-            val bottomY = cy + row * 0.5f
             val positions = listOf(
-                Triple(chars[0].toString(), leftX, topY + size * cfg.uiLeftDrop),
-                Triple(chars[1].toString(), leftX, bottomY + size * cfg.uiLeftDrop),
-                Triple(chars[2].toString(), rightX, topY),
-                Triple(chars[3].toString(), rightX, bottomY)
+                Triple(hh, cx, cy - row * 0.5f + size * cfg.uiLeftDrop),
+                Triple(mm, cx + size * cfg.uiColumnGap, cy + row * 0.5f)
             )
             val lines = ArrayList<ClockLayout.Line>()
             val bounds = RectF()
@@ -74,7 +66,7 @@ object ClockLayoutEngine {
             datePaint.textSize = size * cfg.dateScale
             FontCatalog.apply(ctx, datePaint, cfg)
             val date = if (cfg.showDate) ClockLayout.Line(
-                SimpleDateFormat("MM/dd", loc).format(now), leftX, bounds.top + size * cfg.dateOffsetY
+                SimpleDateFormat("MM/dd", loc).format(now), cx, bounds.top + size * cfg.dateOffsetY
             ) else null
             return ClockLayout(lines, bounds, size, date)
         }
