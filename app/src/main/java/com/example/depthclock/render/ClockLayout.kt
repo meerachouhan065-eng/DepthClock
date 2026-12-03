@@ -44,10 +44,13 @@ object ClockLayoutEngine {
         val digitH = r.height().toFloat()
 
         if (cfg.face == 1) {
-            val row = size * cfg.lineSpacing
+            val row = size * cfg.uiRowGap
+            val gap = size * cfg.uiDigitGap
             val positions = listOf(
-                Triple(hh, cx, cy - row * 0.5f + size * cfg.uiLeftDrop),
-                Triple(mm, cx + size * cfg.uiColumnGap, cy + row * 0.5f)
+                Triple(hh[0].toString(), cx - gap * 0.5f, cy - row * 0.5f),
+                Triple(hh[1].toString(), cx + gap * 0.5f, cy - row * 0.5f),
+                Triple(mm[0].toString(), cx - gap * 0.5f, cy + row * 0.5f),
+                Triple(mm[1].toString(), cx + gap * 0.5f, cy + row * 0.5f)
             )
             val lines = ArrayList<ClockLayout.Line>()
             val bounds = RectF()
