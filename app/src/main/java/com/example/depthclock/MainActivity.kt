@@ -203,6 +203,19 @@ class MainActivity : Activity() {
         root.addView(button("1) Portrait image chuno (subject auto-detect)") { pickImage() })
         root.addView(button("Reference jaisa preset (sab reset)") { update(ClockCfg()); rebuildControls() })
 
+        root.addView(section("Clock face"))
+        root.addView(Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Classic stacked", "One UI staggered"))
+            setSelection(cfg.face.coerceIn(0, 1))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (position != cfg.face) update(cfg.copy(face = position))
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        })
+
         root.addView(section("Position & size"))
         root.addView(seek("Clock X", cfg.x, 0f, 1f) { update(cfg.copy(x = it)) })
         root.addView(seek("Clock Y", cfg.y, 0f, 1f) { update(cfg.copy(y = it)) })

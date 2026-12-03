@@ -23,6 +23,7 @@ object Store {
             font = p.getInt("font", d.font),
             weight = p.getInt("weight", d.weight),
             width = p.getInt("width", d.width),
+            face = p.getInt("face", d.face),
             glass = p.getBoolean("glass", d.glass),
             color = p.getInt("color", d.color),
             autoColor = p.getBoolean("autoColor", d.autoColor),
@@ -51,6 +52,7 @@ object Store {
             .putBoolean("stacked", g.stacked).putBoolean("h24", g.h24)
             .putBoolean("showDate", g.showDate)
             .putInt("font", g.font).putInt("weight", g.weight).putInt("width", g.width)
+            .putInt("face", g.face)
             .putBoolean("glass", g.glass).putInt("color", g.color)
             .putBoolean("autoColor", g.autoColor)
             .putInt("tint", g.tint).putFloat("tintStrength", g.tintStrength)

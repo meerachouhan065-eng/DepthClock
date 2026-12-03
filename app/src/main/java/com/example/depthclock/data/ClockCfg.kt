@@ -16,6 +16,7 @@ data class ClockCfg(
     val font: Int = 2,
     val weight: Int = 300,            // variable fonts only
     val width: Int = 100,             // variable fonts only (Roboto Flex has a width axis)
+    val face: Int = 0,                // 0 = classic, 1 = One UI inspired staggered digits
     // style
     val glass: Boolean = true,        // false = solid
     val color: Int = Color.WHITE,     // solid colour
