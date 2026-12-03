@@ -226,6 +226,9 @@ class MainActivity : Activity() {
             root.addView(seek("One UI: horizontal gap between paired digits", cfg.uiDigitGap, 0.20f, 1.20f) {
                 update(cfg.copy(uiDigitGap = it))
             })
+            root.addView(seek("One UI: lower pair stagger", cfg.uiStaggerX, -0.25f, 0.45f) {
+                update(cfg.copy(uiStaggerX = it))
+            })
         }
 
         root.addView(section("Position & size"))
@@ -238,6 +241,9 @@ class MainActivity : Activity() {
         root.addView(toggle("Date dikhao", cfg.showDate) { update(cfg.copy(showDate = it)) })
         root.addView(seek("Date vertical position", cfg.dateOffsetY, -0.30f, 0.35f) {
             update(cfg.copy(dateOffsetY = it))
+        })
+        root.addView(seek("Date size", cfg.dateScale, 0.06f, 0.24f) {
+            update(cfg.copy(dateScale = it))
         })
 
         root.addView(section("Font"))

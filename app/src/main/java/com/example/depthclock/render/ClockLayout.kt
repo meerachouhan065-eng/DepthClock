@@ -49,8 +49,8 @@ object ClockLayoutEngine {
             val positions = listOf(
                 Triple(hh[0].toString(), cx - gap * 0.5f, cy - row * 0.5f),
                 Triple(hh[1].toString(), cx + gap * 0.5f, cy - row * 0.5f),
-                Triple(mm[0].toString(), cx - gap * 0.5f, cy + row * 0.5f),
-                Triple(mm[1].toString(), cx + gap * 0.5f, cy + row * 0.5f)
+                Triple(mm[0].toString(), cx - gap * 0.5f + size * cfg.uiStaggerX, cy + row * 0.5f),
+                Triple(mm[1].toString(), cx + gap * 0.5f + size * cfg.uiStaggerX, cy + row * 0.5f)
             )
             val lines = ArrayList<ClockLayout.Line>()
             val bounds = RectF()
