@@ -20,6 +20,7 @@ data class ClockCfg(
     val uiColumnGap: Float = 0.58f,    // One UI face: center-to-center horizontal gap, in digit sizes
     val uiLeftDrop: Float = 0.08f,     // One UI face: left column vertical offset, in digit sizes
     val dateScale: Float = 0.10f,      // compact date size, fraction of clock digit size
+    val dateOffsetY: Float = -0.06f,   // date baseline offset from digit bounds, in digit sizes
     // style
     val glass: Boolean = true,        // false = solid
     val color: Int = Color.WHITE,     // solid colour

@@ -232,6 +232,9 @@ class MainActivity : Activity() {
         root.addView(toggle("Stacked (HH upar, MM neeche)", cfg.stacked) { update(cfg.copy(stacked = it)) })
         root.addView(toggle("24-hour format", cfg.h24) { update(cfg.copy(h24 = it)) })
         root.addView(toggle("Date dikhao", cfg.showDate) { update(cfg.copy(showDate = it)) })
+        root.addView(seek("Date vertical position", cfg.dateOffsetY, -0.30f, 0.35f) {
+            update(cfg.copy(dateOffsetY = it))
+        })
 
         root.addView(section("Font"))
         val names = FontCatalog.get(this).map { it.name }

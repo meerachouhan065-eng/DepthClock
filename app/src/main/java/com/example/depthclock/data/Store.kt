@@ -27,6 +27,7 @@ object Store {
             uiColumnGap = p.getFloat("uiColumnGap", d.uiColumnGap),
             uiLeftDrop = p.getFloat("uiLeftDrop", d.uiLeftDrop),
             dateScale = p.getFloat("dateScale", d.dateScale),
+            dateOffsetY = p.getFloat("dateOffsetY", d.dateOffsetY),
             glass = p.getBoolean("glass", d.glass),
             color = p.getInt("color", d.color),
             autoColor = p.getBoolean("autoColor", d.autoColor),
@@ -59,6 +60,7 @@ object Store {
             .putFloat("uiColumnGap", g.uiColumnGap)
             .putFloat("uiLeftDrop", g.uiLeftDrop)
             .putFloat("dateScale", g.dateScale)
+            .putFloat("dateOffsetY", g.dateOffsetY)
             .putBoolean("glass", g.glass).putInt("color", g.color)
             .putBoolean("autoColor", g.autoColor)
             .putInt("tint", g.tint).putFloat("tintStrength", g.tintStrength)

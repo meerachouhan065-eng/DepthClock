@@ -41,6 +41,8 @@ class FrameCompositor(private val ctx: Context) {
     private var glassDrawn = false
     private var adaptive = AdaptiveColor.Result(Color.WHITE, Color.WHITE)
 
+    fun invalidateClock() { clockMinute = -1L }
+
     /** Center-crop to fw x fh; bade downscale ko 2x steps mein karta hai, phir final bilinear. */
     private fun fitBitmap(src: Bitmap, fw: Int, fh: Int): Bitmap {
         var cs = max(fw / src.width.toFloat(), fh / src.height.toFloat())

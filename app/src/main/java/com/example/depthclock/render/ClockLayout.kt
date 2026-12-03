@@ -74,7 +74,7 @@ object ClockLayoutEngine {
             datePaint.textSize = size * cfg.dateScale
             FontCatalog.apply(ctx, datePaint, cfg)
             val date = if (cfg.showDate) ClockLayout.Line(
-                SimpleDateFormat("MM/dd", loc).format(now), leftX, bounds.top - size * 0.06f
+                SimpleDateFormat("MM/dd", loc).format(now), leftX, bounds.top + size * cfg.dateOffsetY
             ) else null
             return ClockLayout(lines, bounds, size, date)
         }
@@ -105,7 +105,7 @@ object ClockLayoutEngine {
         FontCatalog.apply(ctx, datePaint, cfg)
         if (cfg.showDate) {
             val d = SimpleDateFormat("EEE, d MMM", loc).format(now)
-            date = ClockLayout.Line(d, cx, bounds.top - size * 0.14f)
+            date = ClockLayout.Line(d, cx, bounds.top + size * cfg.dateOffsetY)
         }
         return ClockLayout(lines, bounds, size, date)
     }

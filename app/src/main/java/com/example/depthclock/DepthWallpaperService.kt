@@ -1,9 +1,14 @@
 package com.example.depthclock
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.Build
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import com.example.depthclock.data.ClockCfg
@@ -34,6 +39,14 @@ class DepthWallpaperService : WallpaperService() {
             if (visible) drawFrame()
         }
 
+        private val timeReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                compositor.invalidateClock()
+                if (visible) drawFrame()
+            }
+        }
+        private var timeReceiverRegistered = false
+
         // Minute boundary par redraw (continuous rendering nahi)
         private val tick = object : Runnable {
             override fun run() {
@@ -48,11 +61,20 @@ class DepthWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             Store.prefs(applicationContext).registerOnSharedPreferenceChangeListener(this)
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_DATE_CHANGED)
+            }
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(timeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(timeReceiver, filter)
+            timeReceiverRegistered = true
             reload()
         }
 
         override fun onDestroy() {
             Store.prefs(applicationContext).unregisterOnSharedPreferenceChangeListener(this)
+            if (timeReceiverRegistered) unregisterReceiver(timeReceiver)
             handler.removeCallbacksAndMessages(null)
             tilt.stop()
             super.onDestroy()
