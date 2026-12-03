@@ -30,6 +30,8 @@ object ClockLayoutEngine {
         val hh = SimpleDateFormat(if (cfg.h24) "HH" else "hh", loc).format(now)
         val mm = SimpleDateFormat("mm", loc).format(now)
         val size = cfg.size * h
+        val cx = cfg.x * w
+        val cy = cfg.y * h
 
         paint.reset()
         paint.isAntiAlias = true
@@ -80,8 +82,6 @@ object ClockLayoutEngine {
         val texts = if (cfg.stacked) listOf(hh, mm) else listOf("$hh:$mm")
         val n = texts.size
         val pitch = size * cfg.lineSpacing
-        val cx = cfg.x * w
-        val cy = cfg.y * h
 
         val lines = ArrayList<ClockLayout.Line>()
         val bounds = RectF()
