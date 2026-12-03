@@ -45,15 +45,15 @@ object ClockLayoutEngine {
 
         if (cfg.face == 1) {
             val chars = "$hh$mm"
-            val col = size * 0.58f
+            val col = size * cfg.uiColumnGap
             val row = size * cfg.lineSpacing
             val leftX = cx - col * 0.5f
             val rightX = cx + col * 0.5f
             val topY = cy - row * 0.5f
             val bottomY = cy + row * 0.5f
             val positions = listOf(
-                Triple(chars[0].toString(), leftX, topY + size * 0.08f),
-                Triple(chars[1].toString(), leftX, bottomY + size * 0.08f),
+                Triple(chars[0].toString(), leftX, topY + size * cfg.uiLeftDrop),
+                Triple(chars[1].toString(), leftX, bottomY + size * cfg.uiLeftDrop),
                 Triple(chars[2].toString(), rightX, topY),
                 Triple(chars[3].toString(), rightX, bottomY)
             )
@@ -71,10 +71,10 @@ object ClockLayoutEngine {
             datePaint.reset()
             datePaint.isAntiAlias = true
             datePaint.textAlign = Paint.Align.CENTER
-            datePaint.textSize = size * 0.22f
+            datePaint.textSize = size * cfg.dateScale
             FontCatalog.apply(ctx, datePaint, cfg)
             val date = if (cfg.showDate) ClockLayout.Line(
-                SimpleDateFormat("EEE, d MMM", loc).format(now), leftX, bounds.top - size * 0.14f
+                SimpleDateFormat("MM/dd", loc).format(now), leftX, bounds.top - size * 0.06f
             ) else null
             return ClockLayout(lines, bounds, size, date)
         }
@@ -101,7 +101,7 @@ object ClockLayoutEngine {
         datePaint.reset()
         datePaint.isAntiAlias = true
         datePaint.textAlign = Paint.Align.CENTER
-        datePaint.textSize = size * 0.22f
+        datePaint.textSize = size * cfg.dateScale
         FontCatalog.apply(ctx, datePaint, cfg)
         if (cfg.showDate) {
             val d = SimpleDateFormat("EEE, d MMM", loc).format(now)

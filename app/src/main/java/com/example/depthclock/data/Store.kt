@@ -24,6 +24,9 @@ object Store {
             weight = p.getInt("weight", d.weight),
             width = p.getInt("width", d.width),
             face = p.getInt("face", d.face),
+            uiColumnGap = p.getFloat("uiColumnGap", d.uiColumnGap),
+            uiLeftDrop = p.getFloat("uiLeftDrop", d.uiLeftDrop),
+            dateScale = p.getFloat("dateScale", d.dateScale),
             glass = p.getBoolean("glass", d.glass),
             color = p.getInt("color", d.color),
             autoColor = p.getBoolean("autoColor", d.autoColor),
@@ -53,6 +56,9 @@ object Store {
             .putBoolean("showDate", g.showDate)
             .putInt("font", g.font).putInt("weight", g.weight).putInt("width", g.width)
             .putInt("face", g.face)
+            .putFloat("uiColumnGap", g.uiColumnGap)
+            .putFloat("uiLeftDrop", g.uiLeftDrop)
+            .putFloat("dateScale", g.dateScale)
             .putBoolean("glass", g.glass).putInt("color", g.color)
             .putBoolean("autoColor", g.autoColor)
             .putInt("tint", g.tint).putFloat("tintStrength", g.tintStrength)

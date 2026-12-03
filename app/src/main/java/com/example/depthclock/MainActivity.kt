@@ -215,6 +215,14 @@ class MainActivity : Activity() {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
             }
         })
+        if (cfg.face == 1) {
+            root.addView(seek("One UI: left column height offset", cfg.uiLeftDrop, -0.10f, 0.35f) {
+                update(cfg.copy(uiLeftDrop = it))
+            })
+            root.addView(seek("One UI: horizontal digit gap", cfg.uiColumnGap, 0.35f, 1.40f) {
+                update(cfg.copy(uiColumnGap = it))
+            })
+        }
 
         root.addView(section("Position & size"))
         root.addView(seek("Clock X", cfg.x, 0f, 1f) { update(cfg.copy(x = it)) })
