@@ -100,7 +100,8 @@ class FrameCompositor(private val ctx: Context) {
 
         val bgF = bg?.let { bgFitted(it, w + 2 * mx, h + 2 * my) }
         if (bgF != null) c.drawBitmap(bgF, ix, iy, null)
-        drawClock(c, w, h, bgF, bg, cfg, now, cdx, cdy, mx, my)
+        val fgF = fg?.let { fgFitted(it, w + 2 * mx, h + 2 * my) }
+        drawClock(c, w, h, bgF, fgF, bg, cfg, now, cdx, cdy, mx, my)
         if (fg != null) c.drawBitmap(fgFitted(fg, w + 2 * mx, h + 2 * my), ix, iy, null)
     }
 
@@ -121,7 +122,7 @@ class FrameCompositor(private val ctx: Context) {
     }
 
     private fun drawClock(
-        c: Canvas, w: Int, h: Int, bgF: Bitmap?, bgSrc: Bitmap?, cfg: ClockCfg, now: Date,
+        c: Canvas, w: Int, h: Int, bgF: Bitmap?, fgF: Bitmap?, bgSrc: Bitmap?, cfg: ClockCfg, now: Date,
         dx: Float, dy: Float, mx: Int, my: Int
     ) {
         val minute = now.time / 60000L
@@ -130,7 +131,7 @@ class FrameCompositor(private val ctx: Context) {
         if (stale) {
             val lay = ClockLayoutEngine.build(ctx, w, h, cfg, now, textPaint, datePaint)
             layout = lay
-            adaptive = if (cfg.autoColor) AdaptiveColor.analyze(bgF, fg?.let { fgFitted(it, w + 2 * mx, h + 2 * my) }, lay.bounds, cfg)
+            adaptive = if (cfg.autoColor) AdaptiveColor.analyze(bgF, fgF, lay.bounds, cfg)
                 else AdaptiveColor.Result(cfg.color, cfg.tint)
             glassDrawn = cfg.glass && bgF != null && bgSrc != null
             if (glassDrawn) {
