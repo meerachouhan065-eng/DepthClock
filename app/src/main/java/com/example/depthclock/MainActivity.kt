@@ -210,12 +210,16 @@ class MainActivity : Activity() {
             setSelection(cfg.face.coerceIn(0, 1))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    if (position != cfg.face) update(cfg.copy(face = position))
+                    if (position != cfg.face) {
+                        update(cfg.copy(face = position))
+                        rebuildControls()
+                    }
                 }
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
             }
         })
         if (cfg.face == 1) {
+            root.addView(section("One UI spacing"))
             root.addView(seek("One UI: left column height offset", cfg.uiLeftDrop, -0.10f, 0.35f) {
                 update(cfg.copy(uiLeftDrop = it))
             })
