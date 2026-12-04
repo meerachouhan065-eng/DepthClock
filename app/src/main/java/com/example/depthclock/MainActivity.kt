@@ -290,6 +290,19 @@ class MainActivity : Activity() {
         root.addView(seek("Reflection (sheen)", cfg.reflection, 0f, 1f) { update(cfg.copy(reflection = it)) })
         root.addView(seek("Shadow", cfg.shadow, 0f, 1f) { update(cfg.copy(shadow = it)) })
 
+        root.addView(section("Image grading"))
+        root.addView(seek("Exposure", cfg.gradeExposure, -1f, 1f) { update(cfg.copy(gradeExposure = it)) })
+        root.addView(seek("Contrast", cfg.gradeContrast, 0.6f, 1.6f) { update(cfg.copy(gradeContrast = it)) })
+        root.addView(seek("Saturation", cfg.gradeSaturation, 0f, 2f) { update(cfg.copy(gradeSaturation = it)) })
+        root.addView(seek("Hue shift", cfg.gradeHue, -180f, 180f) { update(cfg.copy(gradeHue = it)) })
+        root.addView(seek("Temperature (cool - warm)", cfg.gradeTemp, -1f, 1f) { update(cfg.copy(gradeTemp = it)) })
+        root.addView(seek("Tint (green - magenta)", cfg.gradeTint, -1f, 1f) { update(cfg.copy(gradeTint = it)) })
+        root.addView(button("Grading reset") {
+            update(cfg.copy(gradeExposure = 0f, gradeContrast = 1f, gradeSaturation = 1f,
+                gradeHue = 0f, gradeTemp = 0f, gradeTint = 0f))
+            rebuildControls()
+        })
+
         root.addView(section("Tilt effect"))
         root.addView(toggle("Tilt parallax on", cfg.tilt) { update(cfg.copy(tilt = it)) })
         root.addView(seek("Image movement", cfg.tiltImage, 0f, 1f) { update(cfg.copy(tiltImage = it)) })

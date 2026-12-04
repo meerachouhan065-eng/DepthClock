@@ -41,6 +41,12 @@ object Store {
             reflection = p.getFloat("reflection", d.reflection),
             shadow = p.getFloat("shadow", d.shadow),
             lift = p.getFloat("lift", d.lift),
+            gradeExposure = p.getFloat("gradeExposure", d.gradeExposure),
+            gradeContrast = p.getFloat("gradeContrast", d.gradeContrast),
+            gradeSaturation = p.getFloat("gradeSaturation", d.gradeSaturation),
+            gradeHue = p.getFloat("gradeHue", d.gradeHue),
+            gradeTemp = p.getFloat("gradeTemp", d.gradeTemp),
+            gradeTint = p.getFloat("gradeTint", d.gradeTint),
             tilt = p.getBoolean("tilt", d.tilt),
             tiltImage = p.getFloat("tiltImage", d.tiltImage),
             tiltClock = p.getFloat("tiltClock", d.tiltClock),
@@ -69,6 +75,9 @@ object Store {
             .putFloat("edge", g.edge).putFloat("reflection", g.reflection)
             .putFloat("shadow", g.shadow)
             .putFloat("lift", g.lift)
+            .putFloat("gradeExposure", g.gradeExposure).putFloat("gradeContrast", g.gradeContrast)
+            .putFloat("gradeSaturation", g.gradeSaturation).putFloat("gradeHue", g.gradeHue)
+            .putFloat("gradeTemp", g.gradeTemp).putFloat("gradeTint", g.gradeTint)
             .putBoolean("tilt", g.tilt).putFloat("tiltImage", g.tiltImage)
             .putFloat("tiltClock", g.tiltClock).putFloat("tiltSmooth", g.tiltSmooth)
             .putBoolean("tiltInvert", g.tiltInvert)

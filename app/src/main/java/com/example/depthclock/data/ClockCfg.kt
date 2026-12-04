@@ -36,6 +36,13 @@ data class ClockCfg(
     val reflection: Float = 0.35f,
     val shadow: Float = 0.15f,
     val lift: Float = 0.35f,          // glass ke andar brightness (dark backgrounds ke liye)
+    // image grading (background + subject + glass backdrop)
+    val gradeExposure: Float = 0f,    // stops, -1..1
+    val gradeContrast: Float = 1f,
+    val gradeSaturation: Float = 1f,
+    val gradeHue: Float = 0f,         // degrees
+    val gradeTemp: Float = 0f,        // cool -1 .. warm +1
+    val gradeTint: Float = 0f,        // green -1 .. magenta +1
     // tilt / parallax
     val tilt: Boolean = true,
     val tiltImage: Float = 0.5f,      // image (bg+subject) kitni hilegi

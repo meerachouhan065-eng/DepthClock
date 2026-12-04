@@ -61,7 +61,7 @@ object ClockLayoutEngine {
                 lines.add(ClockLayout.Line(text, x, baseline))
                 paint.getTextBounds(text, 0, text.length, tb)
                 val half = paint.measureText(text) / 2f
-                val rf = RectF(x - half + tb.left, baseline + tb.top, x + half + tb.right, baseline + tb.bottom)
+                val rf = RectF(x - half + tb.left, baseline + tb.top, x - half + tb.right, baseline + tb.bottom)
                 if (i == 0) bounds.set(rf) else bounds.union(rf)
             }
             datePaint.reset()
