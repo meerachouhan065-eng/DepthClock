@@ -36,12 +36,14 @@ class DepthWallpaperService : WallpaperService() {
         private var wakeProgress = 1f
         private var wakeStartNs = 0L
         private val choreographer = Choreographer.getInstance()
-        private val wakeFrame: Choreographer.FrameCallback = Choreographer.FrameCallback {
-            if (!visible) return@FrameCallback
-            val now = System.nanoTime()
-            wakeProgress = ((now - wakeStartNs) / 650_000_000f).coerceIn(0f, 1f)
-            drawFrame()
-            if (wakeProgress < 1f) choreographer.postFrameCallback(wakeFrame)
+        private val wakeFrame: Choreographer.FrameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!visible) return
+                val now = System.nanoTime()
+                wakeProgress = ((now - wakeStartNs) / 650_000_000f).coerceIn(0f, 1f)
+                drawFrame()
+                if (wakeProgress < 1f) choreographer.postFrameCallback(this)
+            }
         }
 
         private val tilt = TiltController(applicationContext) { x, y ->
