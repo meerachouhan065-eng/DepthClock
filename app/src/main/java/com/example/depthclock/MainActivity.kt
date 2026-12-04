@@ -122,15 +122,25 @@ class MainActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
-    private fun seek(name: String, v: Float, lo: Float, hi: Float, cb: (Float) -> Unit): View {
+    private fun seek(
+        name: String, v: Float, lo: Float, hi: Float, showValue: Boolean = false,
+        cb: (Float) -> Unit
+    ): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
-        box.addView(TextView(this).apply { text = name })
+        val label = TextView(this).apply {
+            text = if (showValue) "$name · ${String.format(java.util.Locale.US, "%.2f×", v)}" else name
+        }
+        box.addView(label)
         box.addView(SeekBar(this).apply {
             max = 1000
             progress = ((v - lo) / (hi - lo) * 1000).toInt().coerceIn(0, 1000)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                    if (fromUser) cb(lo + (hi - lo) * p / 1000f)
+                    if (fromUser) {
+                        val value = lo + (hi - lo) * p / 1000f
+                        if (showValue) label.text = "$name · ${String.format(java.util.Locale.US, "%.2f×", value)}"
+                        cb(value)
+                    }
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
@@ -338,7 +348,7 @@ class MainActivity : Activity() {
         root.addView(toggle("Tilt wallpaper transition on", cfg.tilt) { update(cfg.copy(tilt = it)) })
         root.addView(toggle("3D parallax effect", cfg.parallax) { update(cfg.copy(parallax = it)) })
         root.addView(seek("Smoothness (right = zyada smooth)", cfg.tiltSmooth, 0f, 1f) { update(cfg.copy(tiltSmooth = it)) })
-        root.addView(seek("Transition speed (left = slow, right = fast)", cfg.transitionSpeed, 0.25f, 2.5f) { update(cfg.copy(transitionSpeed = it)) })
+        root.addView(seek("Transition speed (left = slow, right = fast)", cfg.transitionSpeed, 0.25f, 2.5f, showValue = true) { update(cfg.copy(transitionSpeed = it)) })
         root.addView(toggle("Direction invert", cfg.tiltInvert) { update(cfg.copy(tiltInvert = it)) })
 
         root.addView(section("Side wallpaper sets"))

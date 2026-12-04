@@ -9,6 +9,8 @@ import android.os.PowerManager
 import android.view.Choreographer
 import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.exp
+import kotlin.math.ln
 
 class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) : SensorEventListener {
     private val appCtx = ctx.applicationContext
@@ -32,13 +34,15 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
     private var ty = 0f
     private var cx = 0f
     private var cy = 0f
+    private var lastFrameNs = 0L
 
-    private val frame = Choreographer.FrameCallback { step() }
+    private val frame = Choreographer.FrameCallback { frameTimeNs -> step(frameTimeNs) }
 
     fun start() {
         if (running || sensor == null || pm.isPowerSaveMode) return
         running = true
         pitchInit = false
+        lastFrameNs = 0L
         sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
     }
 
@@ -49,6 +53,7 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
         animating = false
         pitchInit = false
         tx = 0f; ty = 0f; cx = 0f; cy = 0f
+        lastFrameNs = 0L
     }
 
     override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {}
@@ -88,8 +93,19 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
         }
     }
 
-    private fun step() {
-        val k = ((0.30f - smooth.coerceIn(0f, 1f) * 0.26f) * speed.coerceIn(0.25f, 2.5f))
+    private fun step(frameTimeNs: Long) {
+        val dt = if (lastFrameNs == 0L) {
+            1f / 60f
+        } else {
+            ((frameTimeNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+        }
+        lastFrameNs = frameTimeNs
+        val baseK = 0.30f - smooth.coerceIn(0f, 1f) * 0.26f
+        val speedFactor = speed.coerceIn(0.25f, 2.5f)
+        // Exponential smoothing stays consistent across frame rates, while the
+        // speed slider directly changes how quickly the tilt target is reached.
+        val decay = exp(ln((1f - baseK).toDouble()) * dt.toDouble() * 60.0 * speedFactor.toDouble()).toFloat()
+        val k = (1f - decay)
             .coerceIn(0.02f, 0.75f)
         cx += (tx - cx) * k
         cy += (ty - cy) * k
