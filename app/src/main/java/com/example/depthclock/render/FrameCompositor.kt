@@ -13,9 +13,8 @@ import java.util.Date
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Ek wallpaper version ka renderer (fit caches + clock + subject). Transition Scene.kt mein hota hai. */
 class FrameCompositor(private val ctx: Context) {
-    private val S = 4   // blur bitmap 1/4 resolution par
+    private val S = 4
 
     private val imgPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint()
@@ -37,9 +36,9 @@ class FrameCompositor(private val ctx: Context) {
     private var layout: ClockLayout? = null
     private var glassDrawn = false
     private var adaptive = AdaptiveColor.Result(Color.WHITE, Color.WHITE)
+
     fun invalidateClock() { clockMinute = -1L }
 
-    /** Center-crop to fw x fh; bade downscale ko 2x steps mein karta hai, phir final bilinear. */
     private fun fitBitmap(src: Bitmap, fw: Int, fh: Int, filter: ColorFilter?): Bitmap {
         var cs = max(fw / src.width.toFloat(), fh / src.height.toFloat())
         var cur = src
@@ -82,20 +81,77 @@ class FrameCompositor(private val ctx: Context) {
         return out
     }
 
-    /** Ek version ka poora frame: background, clock (glass/solid), subject cutout. */
-    fun draw(c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg, now: Date = Date()) {
+    private fun drawLayerWithParallax(
+        c: Canvas, bmp: Bitmap, w: Int, h: Int,
+        tiltX: Float, tiltY: Float, depthFactor: Float, alpha: Int = 255
+    ) {
+        val shiftX = tiltX * w * 0.020f * depthFactor
+        val shiftY = tiltY * h * 0.014f * depthFactor
+        val overscan = if (depthFactor != 0f) 1.05f else 1f
+        imgPaint.alpha = alpha
+        c.save()
+        c.translate(shiftX, shiftY)
+        if (overscan != 1f) c.scale(overscan, overscan, w * 0.5f, h * 0.5f)
+        c.drawBitmap(bmp, 0f, 0f, imgPaint)
+        c.restore()
+        imgPaint.alpha = 255
+    }
+
+    fun drawBackgroundOnly(
+        c: Canvas, w: Int, h: Int, bg: Bitmap?, cfg: ClockCfg,
+        tiltX: Float = 0f, tiltY: Float = 0f
+    ) {
+        c.drawColor(Color.BLACK)
+        if (bg == null) return
+        val bgF = bgFitted(bg, w, h, ImageGrade.key(cfg), ImageGrade.filter(cfg))
+        val factor = if (cfg.tilt) -1f else 0f
+        drawLayerWithParallax(c, bgF, w, h, tiltX, tiltY, factor)
+    }
+
+    fun drawForegroundOnly(
+        c: Canvas, w: Int, h: Int, fg: Bitmap?, cfg: ClockCfg,
+        tiltX: Float = 0f, tiltY: Float = 0f, alpha: Int = 255
+    ) {
+        if (fg == null || alpha <= 0) return
+        val fgF = fgFitted(fg, w, h, ImageGrade.key(cfg), ImageGrade.filter(cfg))
+        val factor = if (cfg.tilt) 1.15f else 0f
+        drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, factor, alpha)
+    }
+
+    fun drawClockLayer(
+        c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg, now: Date
+    ) {
+        val gKey = ImageGrade.key(cfg)
+        val gf = ImageGrade.filter(cfg)
+        val bgF = bg?.let { bgFitted(it, w, h, gKey, gf) }
+        val fgF = fg?.let { fgFitted(it, w, h, gKey, gf) }
+        drawClock(c, w, h, bgF, fgF, bg, cfg, now, 0f, 0f, 0, 0)
+    }
+
+    fun draw(
+        c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg,
+        now: Date = Date(), tiltX: Float = 0f, tiltY: Float = 0f
+    ) {
         c.drawColor(Color.BLACK)
         val gKey = ImageGrade.key(cfg)
         val gf = ImageGrade.filter(cfg)
         val bgF = bg?.let { bgFitted(it, w, h, gKey, gf) }
-        if (bgF != null) c.drawBitmap(bgF, 0f, 0f, imgPaint)
         val fgF = fg?.let { fgFitted(it, w, h, gKey, gf) }
-        if (fgF != null && !cfg.depthEnabled) c.drawBitmap(fgF, 0f, 0f, imgPaint)
-        drawClock(c, w, h, bgF, fgF, bg, cfg, now, 0f, 0f, 0, 0)
-        if (fgF != null && cfg.depthEnabled) c.drawBitmap(fgF, 0f, 0f, imgPaint)
+
+        if (bgF != null) {
+            drawLayerWithParallax(c, bgF, w, h, tiltX, tiltY, if (cfg.tilt) -1f else 0f)
+        }
+        if (fgF != null && !cfg.depthEnabled) {
+            drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, if (cfg.tilt) 1.15f else 0f)
+        }
+        val clockShiftX = if (cfg.tilt) tiltX * w * 0.003f else 0f
+        val clockShiftY = if (cfg.tilt) tiltY * h * 0.002f else 0f
+        drawClock(c, w, h, bgF, fgF, bg, cfg, now, clockShiftX, clockShiftY, 0, 0)
+        if (fgF != null && cfg.depthEnabled) {
+            drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, if (cfg.tilt) 1.15f else 0f)
+        }
     }
 
-    /** Memory wapas do (version evict hone par). */
     fun release() {
         bgFit?.let { if (!it.isRecycled) it.recycle() }
         fgFit?.let { if (!it.isRecycled) it.recycle() }
@@ -156,7 +212,8 @@ class FrameCompositor(private val ctx: Context) {
         }
         val date = lay.date
         if (date != null) {
-            datePaint.color = if (glassDrawn) Color.argb(235, 255, 255, 255) else adaptive.text
+            val baseCol = if (cfg.autoColor) adaptive.text else cfg.color
+            datePaint.color = Color.argb(235, Color.red(baseCol), Color.green(baseCol), Color.blue(baseCol))
             for (line in date) c.drawText(line.text, line.x, line.baseline, datePaint)
         }
         c.restore()

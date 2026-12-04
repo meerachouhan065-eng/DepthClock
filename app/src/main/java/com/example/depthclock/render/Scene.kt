@@ -4,9 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
 import com.example.depthclock.data.ClockCfg
@@ -18,24 +21,17 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.sin
 
-/**
- * Wallpaper versions (center = main image, + left/right sequences). Har version ek poora frame hai:
- * apna background + apna clock + apna subject cutout. Tilt par do adjacent frames ke beech
- * "fluted glass" vertical strips mein transition hota hai (har strip alag waqt par, thoda khisakti/stretch hoti hui).
- * Memory ke liye side versions lazily background thread mein load hoti hain (max 2 cached).
- */
 class Scene(private val ctx: Context) {
 
     private inner class Ver(val bg: Bitmap?, val fg: Bitmap?, val owned: Boolean) {
         val comp = FrameCompositor(ctx)
-        var frame: Bitmap? = null
-        var frameCfg: ClockCfg? = null
-        var frameMinute = -1L
+        var bgBuf: Bitmap? = null
+        var bgBufCfg: ClockCfg? = null
 
         fun release() {
             comp.release()
-            frame?.let { if (!it.isRecycled) it.recycle() }
-            frame = null
+            bgBuf?.let { if (!it.isRecycled) it.recycle() }
+            bgBuf = null
             if (owned) {
                 bg?.let { if (!it.isRecycled) it.recycle() }
                 fg?.let { if (!it.isRecycled) it.recycle() }
@@ -43,7 +39,6 @@ class Scene(private val ctx: Context) {
         }
     }
 
-    /** Side version load hone par redraw maangne ke liye. */
     var onReady: (() -> Unit)? = null
 
     private val handler = Handler(Looper.getMainLooper())
@@ -55,15 +50,18 @@ class Scene(private val ctx: Context) {
 
     private val stripPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val linePaint = Paint().apply { color = Color.WHITE; strokeWidth = 1.5f }
+    private val flutePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var fluteShader: LinearGradient? = null
+    private var fluteColW = 0f
+    private val fluteMat = Matrix()
     private val srcR = Rect()
     private val dstR = RectF()
 
     fun invalidateClock() {
-        base?.let { it.comp.invalidateClock(); it.frameMinute = -1L }
-        sides.values.forEach { it.comp.invalidateClock(); it.frameMinute = -1L }
+        base?.comp?.invalidateClock()
+        sides.values.forEach { it.comp.invalidateClock() }
     }
 
-    /** Side images/sequences badle to cache khali karo. */
     fun clearSides() {
         gen++
         sides.values.forEach { it.release() }
@@ -81,7 +79,6 @@ class Scene(private val ctx: Context) {
         return n
     }
 
-    /** Cached side version, ya null (aur background load shuru). */
     private fun sideVer(side: String, index: Int): Ver? {
         val key = "$side:$index"
         sides[key]?.let { return it }
@@ -112,31 +109,31 @@ class Scene(private val ctx: Context) {
         return null
     }
 
-    private fun frameOf(v: Ver, w: Int, h: Int, cfg: ClockCfg, now: Date): Bitmap {
-        var f = v.frame
+    private fun bgBufferOf(v: Ver, w: Int, h: Int, cfg: ClockCfg): Bitmap {
+        var f = v.bgBuf
         if (f == null || f.width != w || f.height != h) {
             f?.recycle()
             f = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            v.frame = f
-            v.frameCfg = null
+            v.bgBuf = f
+            v.bgBufCfg = null
         }
-        val minute = now.time / 60000L
-        if (v.frameCfg != cfg || v.frameMinute != minute) {
-            v.comp.draw(Canvas(f), w, h, v.bg, v.fg, cfg, now)
-            v.frameCfg = cfg
-            v.frameMinute = minute
+        if (v.bgBufCfg != cfg) {
+            v.comp.drawBackgroundOnly(Canvas(f), w, h, v.bg, cfg)
+            v.bgBufCfg = cfg
         }
         return f
     }
 
-    /** tiltX in [-1, 1]: negative = left sequence, positive = right sequence. */
-    fun draw(c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg, now: Date, tiltX: Float) {
+    fun draw(
+        c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg,
+        now: Date, tiltX: Float, tiltY: Float = 0f
+    ) {
         val b = baseFor(bg, fg)
         val side = if (tiltX < 0f) "left" else "right"
         val n = Store.sideCount(ctx, side)
         val amount = abs(tiltX).coerceIn(0f, 1f)
         if (!cfg.tilt || bg == null || n == 0 || amount <= 0.003f) {
-            b.comp.draw(c, w, h, b.bg, b.fg, cfg, now)
+            b.comp.draw(c, w, h, b.bg, b.fg, cfg, now, tiltX, tiltY)
             return
         }
 
@@ -149,18 +146,39 @@ class Scene(private val ctx: Context) {
         val vTo = if (to == 0) b else sideVer(side, to - 1)
 
         if (from == to || t <= 0.003f) {
-            (vFrom ?: b).comp.draw(c, w, h, (vFrom ?: b).bg, (vFrom ?: b).fg, cfg, now)
+            val v = vFrom ?: b
+            v.comp.draw(c, w, h, v.bg, v.fg, cfg, now, tiltX, tiltY)
             return
         }
         if (vFrom == null || vTo == null) {
-            // load ho rahi hai: tab tak jo available hai wahi dikhao
             val v = vFrom ?: b
-            v.comp.draw(c, w, h, v.bg, v.fg, cfg, now)
+            v.comp.draw(c, w, h, v.bg, v.fg, cfg, now, tiltX, tiltY)
             return
         }
-        val fa = frameOf(vFrom, w, h, cfg, now)
-        val fb = frameOf(vTo, w, h, cfg, now)
-        drawStrips(c, w, h, fa, fb, t, if (tiltX < 0f) -1f else 1f)
+
+        val bgA = bgBufferOf(vFrom, w, h, cfg)
+        val bgB = bgBufferOf(vTo, w, h, cfg)
+        drawFlutedStrips(c, w, h, bgA, bgB, t, if (tiltX < 0f) -1f else 1f)
+
+        if (!cfg.depthEnabled) {
+            drawCutoutCrossfade(c, w, h, vFrom, vTo, cfg, t, tiltX, tiltY)
+        }
+
+        b.comp.drawClockLayer(c, w, h, b.bg, b.fg, cfg, now)
+
+        if (cfg.depthEnabled) {
+            drawCutoutCrossfade(c, w, h, vFrom, vTo, cfg, t, tiltX, tiltY)
+        }
+    }
+
+    private fun drawCutoutCrossfade(
+        c: Canvas, w: Int, h: Int, vFrom: Ver, vTo: Ver, cfg: ClockCfg,
+        t: Float, tiltX: Float, tiltY: Float
+    ) {
+        val alphaA = ((1f - t) * 255f).toInt().coerceIn(0, 255)
+        val alphaB = (t * 255f).toInt().coerceIn(0, 255)
+        vFrom.comp.drawForegroundOnly(c, w, h, vFrom.fg, cfg, tiltX, tiltY, alphaA)
+        vTo.comp.drawForegroundOnly(c, w, h, vTo.fg, cfg, tiltX, tiltY, alphaB)
     }
 
     private fun hash01(i: Int): Float {
@@ -170,27 +188,40 @@ class Scene(private val ctx: Context) {
         return ((x and 0x7fffffff) % 1000) / 1000f
     }
 
-    /** Fluted glass: har column apni progress par A se B mein, beech mein thodi shifted/stretched. */
-    private fun drawStrips(c: Canvas, w: Int, h: Int, a: Bitmap, b: Bitmap, t: Float, dir: Float) {
-        val cols = 24
+    private fun drawFlutedStrips(c: Canvas, w: Int, h: Int, a: Bitmap, b: Bitmap, t: Float, dir: Float) {
+        val cols = 28
         val colW = w / cols.toFloat()
-        val spread = 0.35f
+        if (fluteShader == null || fluteColW != colW) {
+            fluteShader = LinearGradient(
+                0f, 0f, colW, 0f,
+                intArrayOf(0x48FFFFFF, 0x10D8E8FF, 0x04FFFFFF, 0x14000818, 0x2EFFFFFF),
+                floatArrayOf(0f, 0.22f, 0.55f, 0.85f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            fluteColW = colW
+        }
+
+        val spread = 0.45f
         val env = FloatArray(cols)
         for (i in 0 until cols) {
             val noise = hash01(i)
+            val x0 = i * colW
+            val x1 = if (i == cols - 1) w.toFloat() else x0 + colW
+
             val sweep = if (dir > 0f) i / (cols - 1f) else 1f - i / (cols - 1f)
-            val delay = spread * (0.6f * noise + 0.4f * sweep)
+            val delay = spread * (0.15f * noise + 0.85f * sweep)
             val p = ((t - delay) / (1f - spread)).coerceIn(0f, 1f)
             val e = sin(Math.PI * p).toFloat()
             env[i] = e
-            val x0 = i * colW
-            val x1 = if (i == cols - 1) w.toFloat() else x0 + colW
-            val off = e * colW * 0.9f * dir * (0.6f + 0.8f * noise)
-            val mag = e * colW * 0.6f
-            val sl = (x0 + off - mag / 2f).coerceIn(0f, w - 2f)
-            val sr = (x1 + off + mag / 2f).coerceIn(sl + 1f, w.toFloat())
+
+            val off = e * colW * 1.15f * dir * (0.7f + 0.6f * noise)
+            val mag = e * colW * 0.70f
+            val sl = (x0 + off - mag * 0.5f).coerceIn(0f, w - 2f)
+            val sr = (x1 + off + mag * 0.5f).coerceIn(sl + 1f, w.toFloat())
+
             srcR.set(sl.toInt(), 0, sr.toInt().coerceAtLeast(sl.toInt() + 1), h)
             dstR.set(x0, 0f, x1, h.toFloat())
+
             if (p < 0.999f) {
                 stripPaint.alpha = 255
                 c.drawBitmap(a, srcR, dstR, stripPaint)
@@ -199,13 +230,21 @@ class Scene(private val ctx: Context) {
                 stripPaint.alpha = (p * 255).toInt().coerceIn(0, 255)
                 c.drawBitmap(b, srcR, dstR, stripPaint)
             }
+            if (e > 0.01f) {
+                fluteMat.setTranslate(x0, 0f)
+                fluteShader!!.setLocalMatrix(fluteMat)
+                flutePaint.shader = fluteShader
+                flutePaint.alpha = (e * 190f).toInt().coerceIn(0, 190)
+                c.drawRect(dstR, flutePaint)
+            }
         }
         stripPaint.alpha = 255
-        // glass edges: strips ke beech patli halki lines (sirf transition ke dauraan)
+        flutePaint.alpha = 255
+
         for (i in 1 until cols) {
             val e = env[i]
             if (e > 0.02f) {
-                linePaint.alpha = (e * 70f).toInt().coerceIn(0, 255)
+                linePaint.alpha = (e * 65f).toInt().coerceIn(0, 255)
                 val x = i * colW
                 c.drawLine(x, 0f, x, h.toFloat(), linePaint)
             }

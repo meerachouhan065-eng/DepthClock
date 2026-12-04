@@ -10,13 +10,6 @@ import android.view.Choreographer
 import kotlin.math.abs
 import kotlin.math.asin
 
-/**
- * Gravity sensor se left/right roll padhta hai, flat phone = zero, aur x in [-1, 1] deta hai.
- * - Sirf start() ke baad sensor chalta hai (wallpaper visible / activity resumed).
- * - Animation tabhi chalti hai jab tilt badal raha ho; rukte hi band (battery).
- * - Battery saver on ho to start nahi hota.
- * Main thread par hi banao aur use karo.
- */
 class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) : SensorEventListener {
     private val appCtx = ctx.applicationContext
     private val sm = appCtx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -25,12 +18,15 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
         sm.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val choreographer = Choreographer.getInstance()
 
-    var smooth = 0.5f       // 0..1, zyada = slow/smooth
+    var smooth = 0.5f
     var invert = false
 
     private var running = false
     private var animating = false
     private var rollF = 0f
+    private var pitchF = 0f
+    private var pitchBase = 0f
+    private var pitchInit = false
     private var tx = 0f
     private var ty = 0f
     private var cx = 0f
@@ -41,6 +37,7 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
     fun start() {
         if (running || sensor == null || pm.isPowerSaveMode) return
         running = true
+        pitchInit = false
         sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
     }
 
@@ -49,6 +46,7 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
         sm.unregisterListener(this)
         choreographer.removeFrameCallback(frame)
         animating = false
+        pitchInit = false
         tx = 0f; ty = 0f; cx = 0f; cy = 0f
     }
 
@@ -56,15 +54,28 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
 
     override fun onSensorChanged(e: SensorEvent) {
         val g = 9.81f
-        val x = e.values[0]
-        val roll = Math.toDegrees(asin((x / g).coerceIn(-1f, 1f)).toDouble()).toFloat()
-        if (rollF == 0f && tx == 0f) rollF = roll
-        rollF += (roll - rollF) * 0.25f
+        val roll = Math.toDegrees(asin((e.values[0] / g).coerceIn(-1f, 1f)).toDouble()).toFloat()
+        val pitch = Math.toDegrees(asin((e.values[1] / g).coerceIn(-1f, 1f)).toDouble()).toFloat()
+
+        if (!pitchInit) {
+            rollF = roll
+            pitchF = pitch
+            pitchBase = pitch
+            pitchInit = true
+        } else {
+            rollF += (roll - rollF) * 0.25f
+            pitchF += (pitch - pitchF) * 0.25f
+            pitchBase += (pitchF - pitchBase) * 0.008f
+        }
+
         val sgn = if (invert) -1f else 1f
-        // Ignore tiny sensor offsets on a table; around 25 degrees reaches full transition.
-        val magnitude = ((abs(rollF) - 1.5f) / 23.5f).coerceIn(0f, 1f)
-        val nx = (if (rollF < 0f) -magnitude else magnitude) * sgn
-        val ny = 0f
+        val magX = ((abs(rollF) - 1.5f) / 23.5f).coerceIn(0f, 1f)
+        val nx = (if (rollF < 0f) -magX else magX) * sgn
+
+        val relPitch = pitchF - pitchBase
+        val magY = ((abs(relPitch) - 1.5f) / 18.5f).coerceIn(0f, 1f)
+        val ny = (if (relPitch < 0f) -magY else magY) * sgn
+
         if (abs(nx - tx) > 0.004f || abs(ny - ty) > 0.004f) {
             tx = nx; ty = ny
             if (!animating) {
