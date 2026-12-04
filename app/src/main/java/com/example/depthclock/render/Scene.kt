@@ -56,6 +56,7 @@ class Scene(private val ctx: Context) {
     private val fluteMat = Matrix()
     private val srcR = Rect()
     private val dstR = RectF()
+    private val wakePaint = Paint()
 
     fun invalidateClock() {
         base?.comp?.invalidateClock()
@@ -126,8 +127,24 @@ class Scene(private val ctx: Context) {
 
     fun draw(
         c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg,
-        now: Date, tiltX: Float, tiltY: Float = 0f
+        now: Date, tiltX: Float, tiltY: Float = 0f, wakeProgress: Float = 1f
     ) {
+        val progress = wakeProgress.coerceIn(0f, 1f)
+        if (progress >= 1f) {
+            drawContent(c, w, h, bg, fg, cfg, now, tiltX, tiltY)
+            return
+        }
+        val ease = 1f - (1f - progress) * (1f - progress) * (1f - progress)
+        c.save()
+        val scale = 1.07f - 0.07f * ease
+        c.scale(scale, scale, w * 0.5f, h * 0.5f)
+        drawContent(c, w, h, bg, fg, cfg, now, tiltX, tiltY)
+        wakePaint.color = Color.argb(((1f - ease) * 180f).toInt().coerceIn(0, 180), 0, 0, 0)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), wakePaint)
+        c.restore()
+    }
+
+    private fun drawContent(c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg, now: Date, tiltX: Float, tiltY: Float) {
         val b = baseFor(bg, fg)
         val side = if (tiltX < 0f) "left" else "right"
         val n = Store.sideCount(ctx, side)
@@ -189,12 +206,12 @@ class Scene(private val ctx: Context) {
     }
 
     private fun drawFlutedStrips(c: Canvas, w: Int, h: Int, a: Bitmap, b: Bitmap, t: Float, dir: Float) {
-        val cols = 28
+        val cols = 12
         val colW = w / cols.toFloat()
         if (fluteShader == null || fluteColW != colW) {
             fluteShader = LinearGradient(
                 0f, 0f, colW, 0f,
-                intArrayOf(0x48FFFFFF, 0x10D8E8FF, 0x04FFFFFF, 0x14000818, 0x2EFFFFFF),
+                intArrayOf(0x66FFFFFF, 0x22E4EEFF, 0x0CFFFFFF, 0x1E000818, 0x44FFFFFF),
                 floatArrayOf(0f, 0.22f, 0.55f, 0.85f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -234,7 +251,7 @@ class Scene(private val ctx: Context) {
                 fluteMat.setTranslate(x0, 0f)
                 fluteShader!!.setLocalMatrix(fluteMat)
                 flutePaint.shader = fluteShader
-                flutePaint.alpha = (e * 190f).toInt().coerceIn(0, 190)
+                flutePaint.alpha = (e * 225f).toInt().coerceIn(0, 225)
                 c.drawRect(dstR, flutePaint)
             }
         }
@@ -244,7 +261,7 @@ class Scene(private val ctx: Context) {
         for (i in 1 until cols) {
             val e = env[i]
             if (e > 0.02f) {
-                linePaint.alpha = (e * 65f).toInt().coerceIn(0, 255)
+                linePaint.alpha = (e * 95f).toInt().coerceIn(0, 95)
                 val x = i * colW
                 c.drawLine(x, 0f, x, h.toFloat(), linePaint)
             }

@@ -39,7 +39,7 @@ class FrameCompositor(private val ctx: Context) {
 
     fun invalidateClock() { clockMinute = -1L }
 
-    private fun fitBitmap(src: Bitmap, fw: Int, fh: Int, filter: ColorFilter?): Bitmap {
+    private fun fitBitmap(src: Bitmap, fw: Int, fh: Int, filter: ColorFilter?, cropBiasY: Float = 0.5f): Bitmap {
         var cs = max(fw / src.width.toFloat(), fh / src.height.toFloat())
         var cur = src
         while (cs < 0.5f) {
@@ -53,7 +53,7 @@ class FrameCompositor(private val ctx: Context) {
         val out = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
         val m = Matrix()
         m.postScale(cs, cs)
-        m.postTranslate((fw - cur.width * cs) / 2f, (fh - cur.height * cs) / 2f)
+        m.postTranslate((fw - cur.width * cs) / 2f, (fh - cur.height * cs) * cropBiasY.coerceIn(0f, 1f))
         val p = Paint(imgPaint)
         p.colorFilter = filter
         Canvas(out).drawBitmap(cur, m, p)
@@ -65,7 +65,8 @@ class FrameCompositor(private val ctx: Context) {
         val key = "${System.identityHashCode(bg)}:${bg.width}x${bg.height}:$fw:$fh:$gKey"
         val c = bgFit
         if (c != null && key == bgFitKey) return c
-        val out = fitBitmap(bg, fw, fh, gf)
+        val biasY = if (bg.height / bg.width.toFloat() > fh / fw.toFloat()) 0.38f else 0.5f
+        val out = fitBitmap(bg, fw, fh, gf, biasY)
         bgFit = out
         bgFitKey = key
         return out
@@ -75,7 +76,8 @@ class FrameCompositor(private val ctx: Context) {
         val key = "${System.identityHashCode(fg)}:${fg.width}x${fg.height}:$fw:$fh:$gKey"
         val c = fgFit
         if (c != null && key == fgFitKey) return c
-        val out = fitBitmap(fg, fw, fh, gf)
+        val biasY = if (fg.height / fg.width.toFloat() > fh / fw.toFloat()) 0.38f else 0.5f
+        val out = fitBitmap(fg, fw, fh, gf, biasY)
         fgFit = out
         fgFitKey = key
         return out

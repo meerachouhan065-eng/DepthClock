@@ -122,8 +122,8 @@ class GlassRenderer {
             ceil(cy + hh).toInt().coerceAtMost(blur.height)
         )
         liftPaint.colorFilter = if (cfg.lift > 0.01f) {
-            val sc = 1f + cfg.lift * 0.5f
-            val off = cfg.lift * 48f
+            val sc = 1f + cfg.lift * 0.6f
+            val off = cfg.lift * 58f
             ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
                 sc, 0f, 0f, 0f, off,
                 0f, sc, 0f, 0f, off,
@@ -133,7 +133,7 @@ class GlassRenderer {
         } else null
         tc.drawBitmap(blur, src, Rect(0, 0, rw, rh), liftPaint)
         tc.drawColor(Color.argb(a(cfg.tintStrength), Color.red(cfg.tint), Color.green(cfg.tint), Color.blue(cfg.tint)))
-        tc.drawColor(Color.argb(a(cfg.frost * 0.22f), 255, 255, 255))
+        tc.drawColor(Color.argb(a(cfg.frost * 0.38f), 255, 255, 255))
 
         fillPaint.reset()
         fillPaint.shader = noise()

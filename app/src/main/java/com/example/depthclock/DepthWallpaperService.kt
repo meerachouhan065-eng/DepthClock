@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.Build
+import android.view.Choreographer
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import com.example.depthclock.data.ClockCfg
@@ -32,6 +33,16 @@ class DepthWallpaperService : WallpaperService() {
         private var visible = false
         private var tiltX = 0f
         private var tiltY = 0f
+        private var wakeProgress = 1f
+        private var wakeStartNs = 0L
+        private val choreographer = Choreographer.getInstance()
+        private val wakeFrame = Choreographer.FrameCallback {
+            if (!visible) return@FrameCallback
+            val now = System.nanoTime()
+            wakeProgress = ((now - wakeStartNs) / 650_000_000f).coerceIn(0f, 1f)
+            drawFrame()
+            if (wakeProgress < 1f) choreographer.postFrameCallback(wakeFrame)
+        }
 
         private val tilt = TiltController(applicationContext) { x, y ->
             tiltX = x
@@ -76,6 +87,7 @@ class DepthWallpaperService : WallpaperService() {
             Store.prefs(applicationContext).unregisterOnSharedPreferenceChangeListener(this)
             if (timeReceiverRegistered) unregisterReceiver(timeReceiver)
             handler.removeCallbacksAndMessages(null)
+            choreographer.removeFrameCallback(wakeFrame)
             tilt.stop()
             super.onDestroy()
         }
@@ -112,7 +124,16 @@ class DepthWallpaperService : WallpaperService() {
             visible = v
             handler.removeCallbacks(tick)
             applyTilt()
-            if (v) tick.run()
+            if (v) {
+                wakeProgress = 0f
+                wakeStartNs = System.nanoTime()
+                choreographer.removeFrameCallback(wakeFrame)
+                choreographer.postFrameCallback(wakeFrame)
+                tick.run()
+            } else {
+                choreographer.removeFrameCallback(wakeFrame)
+                wakeProgress = 1f
+            }
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -130,7 +151,7 @@ class DepthWallpaperService : WallpaperService() {
                 try { holder.lockCanvas() } catch (e2: Exception) { null }
             } ?: return
             try {
-                scene.draw(canvas, w, h, bg, fg, cfg, Date(), tiltX)
+                scene.draw(canvas, w, h, bg, fg, cfg, Date(), tiltX, tiltY, wakeProgress)
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }
