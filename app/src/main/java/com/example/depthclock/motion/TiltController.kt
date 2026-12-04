@@ -69,7 +69,9 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
         }
 
         val sgn = if (invert) -1f else 1f
-        val magX = ((abs(rollF) - 1.5f) / 23.5f).coerceIn(0f, 1f)
+        // Make ordinary handheld tilts visible in the preview. The old 25°
+        // travel range made the transition barely move for a normal wrist tilt.
+        val magX = ((abs(rollF) - 0.5f) / 13.5f).coerceIn(0f, 1f)
         val nx = (if (rollF < 0f) -magX else magX) * sgn
 
         val relPitch = pitchF - pitchBase

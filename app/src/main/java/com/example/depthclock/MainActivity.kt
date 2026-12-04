@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var scene: Scene
     private lateinit var fontSpinner: Spinner
     private lateinit var tilt: TiltController
+    private lateinit var tiltStatus: TextView
     private lateinit var scroll: ScrollView
     private lateinit var controls: LinearLayout
     private var tiltX = 0f
@@ -59,6 +60,14 @@ class MainActivity : Activity() {
         tilt = TiltController(this) { x, y ->
             tiltX = x
             tiltY = y
+            if (::tiltStatus.isInitialized) {
+                val side = when {
+                    x < -0.01f -> "LEFT"
+                    x > 0.01f -> "RIGHT"
+                    else -> "CENTER"
+                }
+                tiltStatus.text = "Tilt input: ${(kotlin.math.abs(x) * 100f).toInt()}% · $side"
+            }
             preview.invalidate()
         }
         Store.loadImages(this)?.let { bg = it.first; fg = it.second }
@@ -207,10 +216,11 @@ class MainActivity : Activity() {
 
     private fun buildControls() {
         val root = controls
-        root.addView(TextView(this).apply {
-            text = "Tilt test: phone thoda jhukao, upar card hilega."
+        tiltStatus = TextView(this).apply {
+            text = "Tilt input: 0% · CENTER"
             gravity = Gravity.CENTER_HORIZONTAL
-        })
+        }
+        root.addView(tiltStatus)
         root.addView(button("1) Portrait image chuno (subject auto-detect)") { pickImage() })
         root.addView(button("Reference jaisa preset (sab reset)") { update(ClockCfg()); rebuildControls() })
 
