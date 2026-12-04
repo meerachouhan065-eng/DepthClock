@@ -149,8 +149,12 @@ class Scene(private val ctx: Context) {
         val side = if (tiltX < 0f) "left" else "right"
         val n = Store.sideCount(ctx, side)
         val amount = abs(tiltX).coerceIn(0f, 1f)
-        if (!cfg.tilt || bg == null || n == 0 || amount <= 0.003f) {
+        if (!cfg.tilt || bg == null || n == 0) {
             b.comp.draw(c, w, h, b.bg, b.fg, cfg, now, tiltX, tiltY)
+            return
+        }
+        if (amount <= 0.003f) {
+            drawSequenceEndpoint(c, w, h, b, b, cfg, now, tiltX, tiltY)
             return
         }
 
@@ -164,12 +168,12 @@ class Scene(private val ctx: Context) {
 
         if (from == to || t <= 0.003f) {
             val v = vFrom ?: b
-            v.comp.draw(c, w, h, v.bg, v.fg, cfg, now, tiltX, tiltY)
+            drawSequenceEndpoint(c, w, h, v, b, cfg, now, tiltX, tiltY)
             return
         }
         if (vFrom == null || vTo == null) {
             val v = vFrom ?: b
-            v.comp.draw(c, w, h, v.bg, v.fg, cfg, now, tiltX, tiltY)
+            drawSequenceEndpoint(c, w, h, v, b, cfg, now, tiltX, tiltY)
             return
         }
 
@@ -178,24 +182,62 @@ class Scene(private val ctx: Context) {
         drawFlutedStrips(c, w, h, bgA, bgB, t, if (tiltX < 0f) -1f else 1f)
 
         if (!cfg.depthEnabled) {
-            drawCutoutCrossfade(c, w, h, vFrom, vTo, cfg, t, tiltX, tiltY)
+            drawCutoutFluted(c, w, h, vFrom, vTo, cfg, t, tiltX, tiltY, if (tiltX < 0f) -1f else 1f)
         }
 
         b.comp.drawClockLayer(c, w, h, b.bg, b.fg, cfg, now)
 
         if (cfg.depthEnabled) {
-            drawCutoutCrossfade(c, w, h, vFrom, vTo, cfg, t, tiltX, tiltY)
+            drawCutoutFluted(c, w, h, vFrom, vTo, cfg, t, tiltX, tiltY, if (tiltX < 0f) -1f else 1f)
         }
     }
 
-    private fun drawCutoutCrossfade(
-        c: Canvas, w: Int, h: Int, vFrom: Ver, vTo: Ver, cfg: ClockCfg,
-        t: Float, tiltX: Float, tiltY: Float
+    private fun drawSequenceEndpoint(
+        c: Canvas, w: Int, h: Int, v: Ver, baseVer: Ver, cfg: ClockCfg,
+        now: Date, tiltX: Float, tiltY: Float
     ) {
-        val alphaA = ((1f - t) * 255f).toInt().coerceIn(0, 255)
-        val alphaB = (t * 255f).toInt().coerceIn(0, 255)
-        vFrom.comp.drawForegroundOnly(c, w, h, vFrom.fg, cfg, tiltX, tiltY, alphaA)
-        vTo.comp.drawForegroundOnly(c, w, h, vTo.fg, cfg, tiltX, tiltY, alphaB)
+        // Match transition backgrounds (which are rendered without parallax) at
+        // the endpoints; keep foreground movement and the clock independent.
+        v.comp.drawBackgroundOnly(c, w, h, v.bg, cfg, 0f, 0f)
+        if (!cfg.depthEnabled) {
+            v.comp.drawForegroundOnly(c, w, h, v.fg, cfg, tiltX, tiltY)
+        }
+        baseVer.comp.drawClockLayer(c, w, h, baseVer.bg, baseVer.fg, cfg, now)
+        if (cfg.depthEnabled) {
+            v.comp.drawForegroundOnly(c, w, h, v.fg, cfg, tiltX, tiltY)
+        }
+    }
+
+    private fun drawCutoutFluted(
+        c: Canvas, w: Int, h: Int, vFrom: Ver, vTo: Ver, cfg: ClockCfg,
+        t: Float, tiltX: Float, tiltY: Float, dir: Float
+    ) {
+        val cols = 12
+        val colW = w / cols.toFloat()
+        for (i in 0 until cols) {
+            val x0 = i * colW
+            val x1 = if (i == cols - 1) w.toFloat() else x0 + colW
+            val p = fluteColumnProgress(i, cols, t, dir)
+            c.save()
+            c.clipRect(x0, 0f, x1, h.toFloat())
+            if (p < 0.999f) {
+                val alphaA = ((1f - p) * 255f).toInt().coerceIn(0, 255)
+                vFrom.comp.drawForegroundOnly(c, w, h, vFrom.fg, cfg, tiltX, tiltY, alphaA)
+            }
+            if (p > 0.001f) {
+                val alphaB = (p * 255f).toInt().coerceIn(0, 255)
+                vTo.comp.drawForegroundOnly(c, w, h, vTo.fg, cfg, tiltX, tiltY, alphaB)
+            }
+            c.restore()
+        }
+    }
+
+    private fun fluteColumnProgress(i: Int, cols: Int, t: Float, dir: Float): Float {
+        val spread = 0.45f
+        val noise = hash01(i)
+        val sweep = if (dir > 0f) i / (cols - 1f) else 1f - i / (cols - 1f)
+        val delay = spread * (0.15f * noise + 0.85f * sweep)
+        return ((t - delay) / (1f - spread)).coerceIn(0f, 1f)
     }
 
     private fun hash01(i: Int): Float {
@@ -218,16 +260,13 @@ class Scene(private val ctx: Context) {
             fluteColW = colW
         }
 
-        val spread = 0.45f
         val env = FloatArray(cols)
         for (i in 0 until cols) {
             val noise = hash01(i)
             val x0 = i * colW
             val x1 = if (i == cols - 1) w.toFloat() else x0 + colW
 
-            val sweep = if (dir > 0f) i / (cols - 1f) else 1f - i / (cols - 1f)
-            val delay = spread * (0.15f * noise + 0.85f * sweep)
-            val p = ((t - delay) / (1f - spread)).coerceIn(0f, 1f)
+            val p = fluteColumnProgress(i, cols, t, dir)
             val e = sin(Math.PI * p).toFloat()
             env[i] = e
 

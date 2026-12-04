@@ -370,7 +370,7 @@ class MainActivity : Activity() {
 
     inner class PreviewView(ctx: Context) : View(ctx) {
         override fun onDraw(canvas: Canvas) {
-            scene.draw(canvas, width, height, bg, fg, cfg, Date(), tiltX)
+            scene.draw(canvas, width, height, bg, fg, cfg, Date(), tiltX, tiltY)
         }
     }
 

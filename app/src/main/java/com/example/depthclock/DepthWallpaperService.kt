@@ -131,7 +131,8 @@ class DepthWallpaperService : WallpaperService() {
                 wakeStartNs = System.nanoTime()
                 choreographer.removeFrameCallback(wakeFrame)
                 choreographer.postFrameCallback(wakeFrame)
-                tick.run()
+                val now = System.currentTimeMillis()
+                handler.postDelayed(tick, 60_000L - (now % 60_000L) + 50L)
             } else {
                 choreographer.removeFrameCallback(wakeFrame)
                 wakeProgress = 1f
