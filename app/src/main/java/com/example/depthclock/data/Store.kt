@@ -102,44 +102,75 @@ object Store {
     }
 
     private fun sideFile(c: Context, side: String, index: Int) = File(c.filesDir, "tilt_${side}_$index.jpg")
+    private fun sideFgFile(c: Context, side: String, index: Int) = File(c.filesDir, "tilt_${side}_${index}_fg.png")
 
     fun sideCount(c: Context, side: String): Int = prefs(c).getInt("tilt_${side}_count", 0).coerceIn(0, 8)
 
+    private fun bump(c: Context) = prefs(c).getLong("imgVer", 0L) + 1L
+
+    /** UI ke liye chhote thumbnails (full images nahi). */
     fun loadSideImages(c: Context, side: String): List<Bitmap> = (0 until sideCount(c, side)).mapNotNull { index ->
         val file = sideFile(c, side, index)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 960) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 256) sample *= 2
         BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
-    fun addSideImage(c: Context, side: String, bitmap: Bitmap) {
+    private fun decodeCapped(path: String, cap: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > cap) sample *= 2
+        return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    /** Ek side version: background + subject cutout (cutout na ho to null). Full quality (long edge <= 2600). */
+    fun loadSideVersion(c: Context, side: String, index: Int): Pair<Bitmap, Bitmap?>? {
+        val bg = decodeCapped(sideFile(c, side, index).path, 2600) ?: return null
+        val fgFile = sideFgFile(c, side, index)
+        val fg = if (fgFile.exists()) decodeCapped(fgFile.path, 2600) else null
+        return bg to fg
+    }
+
+    fun addSideVersion(c: Context, side: String, bg: Bitmap, fg: Bitmap) {
         val count = sideCount(c, side)
         if (count >= 8) return
-        val scale = minOf(1f, 960f / maxOf(bitmap.width, bitmap.height))
-        val stored = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true) else bitmap
-        sideFile(c, side, count).outputStream().use { stored.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-        if (stored !== bitmap) stored.recycle()
-        val version = prefs(c).getLong("imgVer", 0L) + 1L
-        prefs(c).edit().putInt("tilt_${side}_count", count + 1).putLong("imgVer", version).apply()
+        sideFile(c, side, count).outputStream().use { bg.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        sideFgFile(c, side, count).outputStream().use { fg.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        prefs(c).edit().putInt("tilt_${side}_count", count + 1).putLong("imgVer", bump(c)).apply()
     }
 
     fun removeSideImage(c: Context, side: String, index: Int) {
         val count = sideCount(c, side)
         if (index !in 0 until count) return
-        for (i in index until count - 1) sideFile(c, side, i + 1).copyTo(sideFile(c, side, i), overwrite = true)
+        for (i in index until count - 1) {
+            sideFile(c, side, i + 1).copyTo(sideFile(c, side, i), overwrite = true)
+            val nextFg = sideFgFile(c, side, i + 1)
+            if (nextFg.exists()) nextFg.copyTo(sideFgFile(c, side, i), overwrite = true) else sideFgFile(c, side, i).delete()
+        }
         sideFile(c, side, count - 1).delete()
-        prefs(c).edit().putInt("tilt_${side}_count", count - 1)
-            .putLong("imgVer", prefs(c).getLong("imgVer", 0L) + 1L).apply()
+        sideFgFile(c, side, count - 1).delete()
+        prefs(c).edit().putInt("tilt_${side}_count", count - 1).putLong("imgVer", bump(c)).apply()
     }
 
     fun moveSideImage(c: Context, side: String, index: Int, delta: Int) {
-        val count = sideCount(c, side); val target = index + delta
+        val count = sideCount(c, side)
+        val target = index + delta
         if (index !in 0 until count || target !in 0 until count) return
-        val a = sideFile(c, side, index); val b = sideFile(c, side, target)
-        val tmp = File(c.filesDir, "tilt_${side}_swap.tmp")
-        a.copyTo(tmp, overwrite = true); b.copyTo(a, overwrite = true); tmp.copyTo(b, overwrite = true); tmp.delete()
-        prefs(c).edit().putLong("imgVer", prefs(c).getLong("imgVer", 0L) + 1L).apply()
+        swap(sideFile(c, side, index), sideFile(c, side, target), c)
+        swap(sideFgFile(c, side, index), sideFgFile(c, side, target), c)
+        prefs(c).edit().putLong("imgVer", bump(c)).apply()
+    }
+
+    private fun swap(a: File, b: File, c: Context) {
+        val tmp = File(c.filesDir, "tilt_swap.tmp")
+        val aHas = a.exists()
+        val bHas = b.exists()
+        if (aHas) a.copyTo(tmp, overwrite = true)
+        if (bHas) b.copyTo(a, overwrite = true) else a.delete()
+        if (aHas) tmp.copyTo(b, overwrite = true) else b.delete()
+        tmp.delete()
     }
 }

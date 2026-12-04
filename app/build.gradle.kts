@@ -9,8 +9,8 @@ android {
         applicationId = "com.example.depthclock"
         minSdk = 28
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.6-auto-layout"
+        versionCode = 8
+        versionName = "0.7-fluted-transition"
     }
     signingConfigs {
         getByName("debug") {

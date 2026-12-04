@@ -14,7 +14,7 @@ import android.view.SurfaceHolder
 import com.example.depthclock.data.ClockCfg
 import com.example.depthclock.data.Store
 import com.example.depthclock.motion.TiltController
-import com.example.depthclock.render.FrameCompositor
+import com.example.depthclock.render.Scene
 import java.util.Date
 
 class DepthWallpaperService : WallpaperService() {
@@ -23,11 +23,9 @@ class DepthWallpaperService : WallpaperService() {
 
     inner class ClockEngine : Engine(), SharedPreferences.OnSharedPreferenceChangeListener {
         private val handler = Handler(Looper.getMainLooper())
-        private val compositor = FrameCompositor(applicationContext)
+        private val scene = Scene(applicationContext).also { it.onReady = { if (visible) drawFrame() } }
         private var bg: Bitmap? = null
         private var fg: Bitmap? = null
-        private var leftImages: List<Bitmap> = emptyList()
-        private var rightImages: List<Bitmap> = emptyList()
         private var cfg = ClockCfg()
         private var w = 0
         private var h = 0
@@ -43,7 +41,7 @@ class DepthWallpaperService : WallpaperService() {
 
         private val timeReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                compositor.invalidateClock()
+                scene.invalidateClock()
                 if (visible) drawFrame()
             }
         }
@@ -89,10 +87,7 @@ class DepthWallpaperService : WallpaperService() {
                 fg?.let { old -> if (!old.isRecycled) old.recycle() }
                 bg = it.first; fg = it.second
             }
-            leftImages.forEach { if (!it.isRecycled) it.recycle() }
-            rightImages.forEach { if (!it.isRecycled) it.recycle() }
-            leftImages = Store.loadSideImages(applicationContext, "left")
-            rightImages = Store.loadSideImages(applicationContext, "right")
+            scene.clearSides()
         }
 
         private fun applyTilt() {
@@ -135,7 +130,7 @@ class DepthWallpaperService : WallpaperService() {
                 try { holder.lockCanvas() } catch (e2: Exception) { null }
             } ?: return
             try {
-                compositor.draw(canvas, w, h, bg, fg, cfg, Date(), tiltX, tiltY, leftImages, rightImages)
+                scene.draw(canvas, w, h, bg, fg, cfg, Date(), tiltX)
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }

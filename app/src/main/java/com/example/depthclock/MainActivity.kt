@@ -19,7 +19,8 @@ import com.example.depthclock.data.GlassPresets
 import com.example.depthclock.data.Store
 import com.example.depthclock.fonts.FontCatalog
 import com.example.depthclock.motion.TiltController
-import com.example.depthclock.render.FrameCompositor
+import com.example.depthclock.render.Scene
+import com.example.depthclock.render.SubjectCutout
 import com.example.depthclock.render.MaskRefiner
 import com.example.depthclock.render.ClockPositionSolver
 import com.google.mlkit.vision.common.InputImage
@@ -39,7 +40,7 @@ class MainActivity : Activity() {
     private var rightImages: List<Bitmap> = emptyList()
     private var activeSide = "left"
     private lateinit var preview: PreviewView
-    private lateinit var compositor: FrameCompositor
+    private lateinit var scene: Scene
     private lateinit var fontSpinner: Spinner
     private lateinit var tilt: TiltController
     private lateinit var scroll: ScrollView
@@ -53,7 +54,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cfg = Store.load(this)
-        compositor = FrameCompositor(applicationContext)
+        scene = Scene(applicationContext)
+        scene.onReady = { if (::preview.isInitialized) preview.invalidate() }
         tilt = TiltController(this) { x, y ->
             tiltX = x
             tiltY = y
@@ -328,7 +330,7 @@ class MainActivity : Activity() {
 
         root.addView(section("Side wallpaper sets"))
         root.addView(TextView(this).apply {
-            text = "Center image stays as the main wallpaper. Add images in order for each side; more tilt moves farther through that side's sequence (max 8 each)."
+            text = "Center image main wallpaper hai. Har side par same character ke alag versions add karo (subject har image ka apne aap detect hoga). Zyada tilt = sequence mein aage. Max 8 har side."
             setPadding(0, dp(4), 0, dp(8))
         })
         val sideTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -358,7 +360,7 @@ class MainActivity : Activity() {
 
     inner class PreviewView(ctx: Context) : View(ctx) {
         override fun onDraw(canvas: Canvas) {
-            compositor.draw(canvas, width, height, bg, fg, cfg, Date(), tiltX, tiltY, leftImages, rightImages)
+            scene.draw(canvas, width, height, bg, fg, cfg, Date(), tiltX)
         }
     }
 
@@ -379,16 +381,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         if (requestCode == reqPick) data?.data?.let { segment(it) }
-        if (requestCode == reqSideImage) data?.data?.let { uri ->
-            try {
-                val bitmap = decode(uri)
-                Store.addSideImage(this, activeSide, bitmap)
-                bitmap.recycle()
-                reloadSideImages(); rebuildControls(); preview.invalidate()
-            } catch (e: Exception) {
-                Toast.makeText(this, "Wallpaper load failed: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-        }
+        if (requestCode == reqSideImage) data?.data?.let { uri -> addSideVersionFrom(uri) }
         if (requestCode == reqFont) {
             val idx = data?.getIntExtra("font", cfg.font) ?: return
             update(cfg.copy(font = idx))
@@ -396,13 +389,38 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Side wallpaper: decode -> subject cutout -> dono save (background thread). */
+    private fun addSideVersionFrom(uri: Uri) {
+        val bitmap = try { decode(uri) } catch (e: Exception) {
+            Toast.makeText(this, "Wallpaper load failed: ${e.message}", Toast.LENGTH_LONG).show(); return
+        }
+        val side = activeSide
+        Toast.makeText(this, "Subject detect ho raha hai (${side.uppercase()})…", Toast.LENGTH_SHORT).show()
+        SubjectCutout.run(bitmap) { cut, refined ->
+            if (cut != null) Store.addSideVersion(applicationContext, side, bitmap, cut)
+            runOnUiThread {
+                bitmap.recycle()
+                if (cut != null && !cut.isRecycled) cut.recycle()
+                if (cut == null) {
+                    Toast.makeText(this, "Subject nahi mila, image add nahi hui", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, if (refined) "Added (mask refined ✓)" else "Added (basic mask)", Toast.LENGTH_SHORT).show()
+                    scene.clearSides()
+                    reloadSideImages(); rebuildControls(); preview.invalidate()
+                }
+            }
+        }
+    }
+
     private fun removeSideImage(index: Int) {
         Store.removeSideImage(this, activeSide, index)
+        scene.clearSides()
         reloadSideImages(); rebuildControls(); preview.invalidate()
     }
 
     private fun moveSideImage(index: Int, delta: Int) {
         Store.moveSideImage(this, activeSide, index, delta)
+        scene.clearSides()
         reloadSideImages(); rebuildControls(); preview.invalidate()
     }
 
