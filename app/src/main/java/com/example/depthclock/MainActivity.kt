@@ -35,6 +35,9 @@ class MainActivity : Activity() {
     private lateinit var cfg: ClockCfg
     private var bg: Bitmap? = null
     private var fg: Bitmap? = null
+    private var leftImages: List<Bitmap> = emptyList()
+    private var rightImages: List<Bitmap> = emptyList()
+    private var activeSide = "left"
     private lateinit var preview: PreviewView
     private lateinit var compositor: FrameCompositor
     private lateinit var fontSpinner: Spinner
@@ -45,6 +48,7 @@ class MainActivity : Activity() {
     private var tiltY = 0f
     private val reqPick = 1
     private val reqFont = 2
+    private val reqSideImage = 3
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +60,8 @@ class MainActivity : Activity() {
             preview.invalidate()
         }
         Store.loadImages(this)?.let { bg = it.first; fg = it.second }
+        leftImages = Store.loadSideImages(this, "left")
+        rightImages = Store.loadSideImages(this, "right")
         buildUi()
         syncTilt()
     }
@@ -316,11 +322,35 @@ class MainActivity : Activity() {
         })
 
         root.addView(section("Tilt effect"))
-        root.addView(toggle("Tilt parallax on", cfg.tilt) { update(cfg.copy(tilt = it)) })
-        root.addView(seek("Image movement", cfg.tiltImage, 0f, 1f) { update(cfg.copy(tiltImage = it)) })
-        root.addView(seek("Clock movement", cfg.tiltClock, 0f, 1f) { update(cfg.copy(tiltClock = it)) })
+        root.addView(toggle("Tilt wallpaper transition on", cfg.tilt) { update(cfg.copy(tilt = it)) })
         root.addView(seek("Smoothness (right = zyada smooth)", cfg.tiltSmooth, 0f, 1f) { update(cfg.copy(tiltSmooth = it)) })
         root.addView(toggle("Direction invert", cfg.tiltInvert) { update(cfg.copy(tiltInvert = it)) })
+
+        root.addView(section("Side wallpaper sets"))
+        root.addView(TextView(this).apply {
+            text = "Center image stays as the main wallpaper. Add images in order for each side; more tilt moves farther through that side's sequence (max 8 each)."
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        val sideTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sideTabs.addView(button("← Left") { activeSide = "left"; rebuildControls() }, LinearLayout.LayoutParams(0, -2, 1f))
+        sideTabs.addView(button("Right →") { activeSide = "right"; rebuildControls() }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(sideTabs)
+        val sideImages = if (activeSide == "left") leftImages else rightImages
+        root.addView(TextView(this).apply {
+            text = "${activeSide.uppercase()} sequence · ${sideImages.size}/8"
+            textSize = 14f; setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(8), 0, dp(4))
+        })
+        root.addView(button("+ Add wallpaper to ${activeSide.uppercase()}") { pickSideImage() })
+        sideImages.forEachIndexed { index, image ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(ImageView(this).apply { setImageBitmap(image); scaleType = ImageView.ScaleType.CENTER_CROP },
+                LinearLayout.LayoutParams(dp(54), dp(72)).apply { rightMargin = dp(6) })
+            row.addView(TextView(this).apply { text = "Wallpaper ${index + 1}" }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button("↑") { moveSideImage(index, -1) })
+            row.addView(button("↓") { moveSideImage(index, 1) })
+            row.addView(button("Delete") { removeSideImage(index) })
+            root.addView(row)
+        }
 
         root.addView(section("Wallpaper"))
         root.addView(button("2) Live wallpaper set karo (Home / Lock / Both)") { setWallpaper() })
@@ -328,7 +358,7 @@ class MainActivity : Activity() {
 
     inner class PreviewView(ctx: Context) : View(ctx) {
         override fun onDraw(canvas: Canvas) {
-            compositor.draw(canvas, width, height, bg, fg, cfg, Date(), tiltX, tiltY)
+            compositor.draw(canvas, width, height, bg, fg, cfg, Date(), tiltX, tiltY, leftImages, rightImages)
         }
     }
 
@@ -337,16 +367,50 @@ class MainActivity : Activity() {
         startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), reqPick)
     }
 
+    private fun pickSideImage() {
+        if (Store.sideCount(this, activeSide) >= 8) {
+            Toast.makeText(this, "Each side supports up to 8 wallpapers", Toast.LENGTH_SHORT).show(); return
+        }
+        startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), reqSideImage)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         if (requestCode == reqPick) data?.data?.let { segment(it) }
+        if (requestCode == reqSideImage) data?.data?.let { uri ->
+            try {
+                val bitmap = decode(uri)
+                Store.addSideImage(this, activeSide, bitmap)
+                bitmap.recycle()
+                reloadSideImages(); rebuildControls(); preview.invalidate()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Wallpaper load failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
         if (requestCode == reqFont) {
             val idx = data?.getIntExtra("font", cfg.font) ?: return
             update(cfg.copy(font = idx))
             fontSpinner.setSelection(idx)
         }
+    }
+
+    private fun removeSideImage(index: Int) {
+        Store.removeSideImage(this, activeSide, index)
+        reloadSideImages(); rebuildControls(); preview.invalidate()
+    }
+
+    private fun moveSideImage(index: Int, delta: Int) {
+        Store.moveSideImage(this, activeSide, index, delta)
+        reloadSideImages(); rebuildControls(); preview.invalidate()
+    }
+
+    private fun reloadSideImages() {
+        leftImages.forEach { if (!it.isRecycled) it.recycle() }
+        rightImages.forEach { if (!it.isRecycled) it.recycle() }
+        leftImages = Store.loadSideImages(this, "left")
+        rightImages = Store.loadSideImages(this, "right")
     }
 
     private fun decode(uri: Uri): Bitmap {

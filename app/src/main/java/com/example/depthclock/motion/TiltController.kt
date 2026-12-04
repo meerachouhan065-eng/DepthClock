@@ -9,13 +9,11 @@ import android.os.PowerManager
 import android.view.Choreographer
 import kotlin.math.abs
 import kotlin.math.asin
-import kotlin.math.atan2
 
 /**
- * Gravity sensor se phone ka tilt padhta hai, smooth karta hai, aur (x, y) in [-1, 1] deta hai.
+ * Gravity sensor se left/right roll padhta hai, flat phone = zero, aur x in [-1, 1] deta hai.
  * - Sirf start() ke baad sensor chalta hai (wallpaper visible / activity resumed).
  * - Animation tabhi chalti hai jab tilt badal raha ho; rukte hi band (battery).
- * - Resting pose dheere dheere recenter hota hai (haath mein ek taraf jhuka phone ho to bhi theek).
  * - Battery saver on ho to start nahi hota.
  * Main thread par hi banao aur use karo.
  */
@@ -32,11 +30,7 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
 
     private var running = false
     private var animating = false
-    private var haveRef = false
     private var rollF = 0f
-    private var pitchF = 0f
-    private var refRoll = 0f
-    private var refPitch = 0f
     private var tx = 0f
     private var ty = 0f
     private var cx = 0f
@@ -47,7 +41,6 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
     fun start() {
         if (running || sensor == null || pm.isPowerSaveMode) return
         running = true
-        haveRef = false
         sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
     }
 
@@ -64,21 +57,14 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
     override fun onSensorChanged(e: SensorEvent) {
         val g = 9.81f
         val x = e.values[0]
-        val y = e.values[1]
-        val z = e.values[2]
         val roll = Math.toDegrees(asin((x / g).coerceIn(-1f, 1f)).toDouble()).toFloat()
-        val pitch = Math.toDegrees(atan2(z.toDouble(), y.toDouble())).toFloat()
-        if (!haveRef) {
-            refRoll = roll; refPitch = pitch; rollF = roll; pitchF = pitch
-            haveRef = true
-        }
+        if (rollF == 0f && tx == 0f) rollF = roll
         rollF += (roll - rollF) * 0.25f
-        pitchF += (pitch - pitchF) * 0.25f
-        refRoll += (rollF - refRoll) * 0.004f      // slow recenter
-        refPitch += (pitchF - refPitch) * 0.004f
         val sgn = if (invert) -1f else 1f
-        val nx = ((rollF - refRoll) / 20f).coerceIn(-1f, 1f) * sgn
-        val ny = ((pitchF - refPitch) / 20f).coerceIn(-1f, 1f) * sgn
+        // Ignore tiny sensor offsets on a table; around 25 degrees reaches full transition.
+        val magnitude = ((abs(rollF) - 1.5f) / 23.5f).coerceIn(0f, 1f)
+        val nx = (if (rollF < 0f) -magnitude else magnitude) * sgn
+        val ny = 0f
         if (abs(nx - tx) > 0.004f || abs(ny - ty) > 0.004f) {
             tx = nx; ty = ny
             if (!animating) {

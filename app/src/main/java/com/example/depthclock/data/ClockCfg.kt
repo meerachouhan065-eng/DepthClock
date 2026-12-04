@@ -45,10 +45,8 @@ data class ClockCfg(
     val gradeHue: Float = 0f,         // degrees
     val gradeTemp: Float = 0f,        // cool -1 .. warm +1
     val gradeTint: Float = 0f,        // green -1 .. magenta +1
-    // tilt / parallax
+    // Tilt-driven wallpaper changes; clock stays fixed.
     val tilt: Boolean = true,
-    val tiltImage: Float = 0.5f,      // image (bg+subject) kitni hilegi
-    val tiltClock: Float = 0.8f,      // clock kitna hilega (image ke ulte)
     val tiltSmooth: Float = 0.5f,     // zyada = zyada smooth/slow
     val tiltInvert: Boolean = false
 )

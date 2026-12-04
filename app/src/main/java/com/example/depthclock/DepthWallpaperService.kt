@@ -26,6 +26,8 @@ class DepthWallpaperService : WallpaperService() {
         private val compositor = FrameCompositor(applicationContext)
         private var bg: Bitmap? = null
         private var fg: Bitmap? = null
+        private var leftImages: List<Bitmap> = emptyList()
+        private var rightImages: List<Bitmap> = emptyList()
         private var cfg = ClockCfg()
         private var w = 0
         private var h = 0
@@ -82,7 +84,15 @@ class DepthWallpaperService : WallpaperService() {
 
         private fun reload() {
             cfg = Store.load(applicationContext)
-            Store.loadImages(applicationContext)?.let { bg = it.first; fg = it.second }
+            Store.loadImages(applicationContext)?.let {
+                bg?.let { old -> if (!old.isRecycled) old.recycle() }
+                fg?.let { old -> if (!old.isRecycled) old.recycle() }
+                bg = it.first; fg = it.second
+            }
+            leftImages.forEach { if (!it.isRecycled) it.recycle() }
+            rightImages.forEach { if (!it.isRecycled) it.recycle() }
+            leftImages = Store.loadSideImages(applicationContext, "left")
+            rightImages = Store.loadSideImages(applicationContext, "right")
         }
 
         private fun applyTilt() {
@@ -125,7 +135,7 @@ class DepthWallpaperService : WallpaperService() {
                 try { holder.lockCanvas() } catch (e2: Exception) { null }
             } ?: return
             try {
-                compositor.draw(canvas, w, h, bg, fg, cfg, Date(), tiltX, tiltY)
+                compositor.draw(canvas, w, h, bg, fg, cfg, Date(), tiltX, tiltY, leftImages, rightImages)
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }

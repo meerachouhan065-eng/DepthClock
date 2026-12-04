@@ -50,8 +50,6 @@ object Store {
             gradeTemp = p.getFloat("gradeTemp", d.gradeTemp),
             gradeTint = p.getFloat("gradeTint", d.gradeTint),
             tilt = p.getBoolean("tilt", d.tilt),
-            tiltImage = p.getFloat("tiltImage", d.tiltImage),
-            tiltClock = p.getFloat("tiltClock", d.tiltClock),
             tiltSmooth = p.getFloat("tiltSmooth", d.tiltSmooth),
             tiltInvert = p.getBoolean("tiltInvert", d.tiltInvert)
         )
@@ -82,8 +80,7 @@ object Store {
             .putFloat("gradeExposure", g.gradeExposure).putFloat("gradeContrast", g.gradeContrast)
             .putFloat("gradeSaturation", g.gradeSaturation).putFloat("gradeHue", g.gradeHue)
             .putFloat("gradeTemp", g.gradeTemp).putFloat("gradeTint", g.gradeTint)
-            .putBoolean("tilt", g.tilt).putFloat("tiltImage", g.tiltImage)
-            .putFloat("tiltClock", g.tiltClock).putFloat("tiltSmooth", g.tiltSmooth)
+            .putBoolean("tilt", g.tilt).putFloat("tiltSmooth", g.tiltSmooth)
             .putBoolean("tiltInvert", g.tiltInvert)
             .apply()
     }
@@ -102,5 +99,47 @@ object Store {
         val b = BitmapFactory.decodeFile(bgFile(c).path) ?: return null
         val f = BitmapFactory.decodeFile(fgFile(c).path) ?: return null
         return b to f
+    }
+
+    private fun sideFile(c: Context, side: String, index: Int) = File(c.filesDir, "tilt_${side}_$index.jpg")
+
+    fun sideCount(c: Context, side: String): Int = prefs(c).getInt("tilt_${side}_count", 0).coerceIn(0, 8)
+
+    fun loadSideImages(c: Context, side: String): List<Bitmap> = (0 until sideCount(c, side)).mapNotNull { index ->
+        val file = sideFile(c, side, index)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 960) sample *= 2
+        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    fun addSideImage(c: Context, side: String, bitmap: Bitmap) {
+        val count = sideCount(c, side)
+        if (count >= 8) return
+        val scale = minOf(1f, 960f / maxOf(bitmap.width, bitmap.height))
+        val stored = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true) else bitmap
+        sideFile(c, side, count).outputStream().use { stored.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        if (stored !== bitmap) stored.recycle()
+        val version = prefs(c).getLong("imgVer", 0L) + 1L
+        prefs(c).edit().putInt("tilt_${side}_count", count + 1).putLong("imgVer", version).apply()
+    }
+
+    fun removeSideImage(c: Context, side: String, index: Int) {
+        val count = sideCount(c, side)
+        if (index !in 0 until count) return
+        for (i in index until count - 1) sideFile(c, side, i + 1).copyTo(sideFile(c, side, i), overwrite = true)
+        sideFile(c, side, count - 1).delete()
+        prefs(c).edit().putInt("tilt_${side}_count", count - 1)
+            .putLong("imgVer", prefs(c).getLong("imgVer", 0L) + 1L).apply()
+    }
+
+    fun moveSideImage(c: Context, side: String, index: Int, delta: Int) {
+        val count = sideCount(c, side); val target = index + delta
+        if (index !in 0 until count || target !in 0 until count) return
+        val a = sideFile(c, side, index); val b = sideFile(c, side, target)
+        val tmp = File(c.filesDir, "tilt_${side}_swap.tmp")
+        a.copyTo(tmp, overwrite = true); b.copyTo(a, overwrite = true); tmp.copyTo(b, overwrite = true); tmp.delete()
+        prefs(c).edit().putLong("imgVer", prefs(c).getLong("imgVer", 0L) + 1L).apply()
     }
 }

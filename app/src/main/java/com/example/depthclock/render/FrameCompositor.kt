@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import com.example.depthclock.data.ClockCfg
 import com.example.depthclock.grade.ImageGrade
 import java.util.Date
@@ -14,13 +15,10 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Layers: 1) background  2) clock (glass ya solid)  3) subject cutout.
- * Tilt: image (bg + subject) ek saath hilti hai, clock alag (ulte) -> parallax. Image ko margin ke saath
- * fit karte hain taaki kinaare khaali na dikhein. Clock layer cache hoti hai, har frame sirf translate+blit.
+ * Side wallpaper sets transition through flowing vertical glass columns; clock stays anchored.
  */
 class FrameCompositor(private val ctx: Context) {
     private val S = 4   // blur bitmap 1/4 resolution par
-    private val MARGIN = 0.05f
 
     private val imgPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint()
@@ -42,6 +40,15 @@ class FrameCompositor(private val ctx: Context) {
     private var layout: ClockLayout? = null
     private var glassDrawn = false
     private var adaptive = AdaptiveColor.Result(Color.WHITE, Color.WHITE)
+    private val sideFits = object : LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean {
+            val remove = size > 5
+            if (remove) eldest?.value?.let { if (!it.isRecycled) it.recycle() }
+            return remove
+        }
+    }
+    private var sideFitWidth = 0
+    private var sideFitHeight = 0
 
     fun invalidateClock() { clockMinute = -1L }
 
@@ -91,27 +98,75 @@ class FrameCompositor(private val ctx: Context) {
     /** tiltX/tiltY in [-1, 1]. */
     fun draw(
         c: Canvas, w: Int, h: Int, bg: Bitmap?, fg: Bitmap?, cfg: ClockCfg,
-        now: Date = Date(), tiltX: Float = 0f, tiltY: Float = 0f
+        now: Date = Date(), tiltX: Float = 0f, tiltY: Float = 0f,
+        leftImages: List<Bitmap> = emptyList(), rightImages: List<Bitmap> = emptyList()
     ) {
         c.drawColor(Color.BLACK)
-        val mx = if (cfg.tilt) (w * MARGIN).roundToInt() else 0
-        val my = if (cfg.tilt) (h * MARGIN).roundToInt() else 0
-        val tx = if (cfg.tilt) tiltX else 0f
-        val ty = if (cfg.tilt) tiltY else 0f
-
-        val ix = -tx * cfg.tiltImage * mx - mx
-        val iy = -ty * cfg.tiltImage * my - my
-        val cdx = tx * cfg.tiltClock * w * 0.06f
-        val cdy = ty * cfg.tiltClock * w * 0.06f
-
         val gKey = ImageGrade.key(cfg)
         val gf = ImageGrade.filter(cfg)
-        val bgF = bg?.let { bgFitted(it, w + 2 * mx, h + 2 * my, gKey, gf) }
-        if (bgF != null) c.drawBitmap(bgF, ix, iy, null)
-        val fgF = fg?.let { fgFitted(it, w + 2 * mx, h + 2 * my, gKey, gf) }
-        if (fgF != null && !cfg.depthEnabled) c.drawBitmap(fgF, ix, iy, null)
-        drawClock(c, w, h, bgF, fgF, bg, cfg, now, cdx, cdy, mx, my)
-        if (fgF != null && cfg.depthEnabled) c.drawBitmap(fgF, ix, iy, null)
+        val bgF = bg?.let { bgFitted(it, w, h, gKey, gf) }
+        if (bgF != null) c.drawBitmap(bgF, 0f, 0f, imgPaint)
+        if (cfg.tilt && bgF != null) {
+            val images = if (tiltX < 0f) leftImages else rightImages
+            drawColumnTransition(c, w, h, bgF, images, kotlin.math.abs(tiltX).coerceIn(0f, 1f), if (tiltX < 0f) -1f else 1f, gKey, gf)
+        }
+        val fgF = fg?.let { fgFitted(it, w, h, gKey, gf) }
+        if (fgF != null && !cfg.depthEnabled) c.drawBitmap(fgF, 0f, 0f, imgPaint)
+        drawClock(c, w, h, bgF, fgF, bg, cfg, now, 0f, 0f, 0, 0)
+        if (fgF != null && cfg.depthEnabled) c.drawBitmap(fgF, 0f, 0f, imgPaint)
+    }
+
+    private fun drawColumnTransition(c: Canvas, w: Int, h: Int, base: Bitmap, sequence: List<Bitmap>, amount: Float, direction: Float, gradeKey: String, filter: ColorFilter?) {
+        if (sequence.isEmpty() || amount <= 0.001f) return
+        if (sideFitWidth != w || sideFitHeight != h) {
+            sideFits.values.forEach { if (!it.isRecycled) it.recycle() }
+            sideFits.clear(); sideFitWidth = w; sideFitHeight = h
+        }
+        val frames = listOf(base) + sequence
+        fun fitted(index: Int): Bitmap {
+            if (index == 0) return base
+            val image = frames[index]
+            val key = "${System.identityHashCode(image)}:$w:$h:$gradeKey"
+            return sideFits[key] ?: fitBitmap(image, w, h, filter).also { sideFits[key] = it }
+        }
+        val columns = 48
+        val colW = w.toFloat() / columns
+        val envelope = kotlin.math.sin(Math.PI * amount).toFloat()
+        val finalStage = (frames.size - 1).toFloat()
+        for (i in 0 until columns) {
+            val phase = kotlin.math.sin((i.toFloat() / columns * 2f * Math.PI + amount * 2.4f) * direction).toFloat()
+            val local = (amount * finalStage + phase * 0.42f * envelope).coerceIn(0f, finalStage)
+            val from = local.toInt().coerceIn(0, frames.lastIndex)
+            val to = (from + 1).coerceAtMost(frames.lastIndex)
+            val blend = if (to == from) 0f else local - from
+            val wave = colW * 0.22f * envelope
+            val x0 = i * colW
+            val x1 = (i + 1) * colW + 1f
+            val path = Path().apply {
+                moveTo(x0 + phase * wave, 0f)
+                for (step in 0..12) {
+                    val y = h * step / 12f
+                    val bend = kotlin.math.sin(step / 12f * Math.PI * 2.0 + i * 0.55).toFloat() * wave
+                    lineTo(x0 + phase * wave + bend, y)
+                }
+                for (step in 12 downTo 0) {
+                    val y = h * step / 12f
+                    val bend = kotlin.math.sin(step / 12f * Math.PI * 2.0 + (i + 1) * 0.55).toFloat() * wave
+                    lineTo(x1 + phase * wave + bend, y)
+                }
+                close()
+            }
+            c.save(); c.clipPath(path)
+            imgPaint.alpha = 255
+            val shear = phase * wave * direction
+            c.drawBitmap(fitted(from), shear, 0f, imgPaint)
+            if (blend > 0.001f) {
+                imgPaint.alpha = (blend * 255).toInt()
+                c.drawBitmap(fitted(to), shear, 0f, imgPaint)
+            }
+            c.restore()
+        }
+        imgPaint.alpha = 255
     }
 
     private fun blurred(bgF: Bitmap, bgSrc: Bitmap, w: Int, h: Int, cfg: ClockCfg, mx: Int, my: Int): Bitmap {
