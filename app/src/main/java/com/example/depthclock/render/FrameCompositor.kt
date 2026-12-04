@@ -166,7 +166,7 @@ class FrameCompositor(private val ctx: Context) {
         val date = lay.date
         if (date != null) {
             datePaint.color = if (glassDrawn) Color.argb(235, 255, 255, 255) else adaptive.text
-            c.drawText(date.text, date.x, date.baseline, datePaint)
+            for (line in date) c.drawText(line.text, line.x, line.baseline, datePaint)
         }
         c.restore()
     }

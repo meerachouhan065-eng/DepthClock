@@ -28,6 +28,7 @@ object Store {
             uiDigitGap = p.getFloat("uiDigitGap", d.uiDigitGap),
             dateScale = p.getFloat("dateScale", d.dateScale),
             dateOffsetY = p.getFloat("dateOffsetY", d.dateOffsetY),
+            dateOffsetX = p.getFloat("dateOffsetX", d.dateOffsetX),
             glass = p.getBoolean("glass", d.glass),
             color = p.getInt("color", d.color),
             autoColor = p.getBoolean("autoColor", d.autoColor),
@@ -68,6 +69,7 @@ object Store {
             .putFloat("uiDigitGap", g.uiDigitGap)
             .putFloat("dateScale", g.dateScale)
             .putFloat("dateOffsetY", g.dateOffsetY)
+            .putFloat("dateOffsetX", g.dateOffsetX)
             .putBoolean("glass", g.glass).putInt("color", g.color)
             .putBoolean("autoColor", g.autoColor)
             .putBoolean("depthEnabled", g.depthEnabled)

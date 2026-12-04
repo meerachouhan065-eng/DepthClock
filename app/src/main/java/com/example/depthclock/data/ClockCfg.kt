@@ -13,14 +13,15 @@ data class ClockCfg(
     val h24: Boolean = true,
     val showDate: Boolean = true,
     // font
-    val font: Int = 2,
-    val weight: Int = 300,            // variable fonts only
+    val font: Int = 7,                // bundled Plus Jakarta Sans variable (after 7 system faces)
+    val weight: Int = 800,            // bold geometric clock numerals
     val width: Int = 100,             // variable fonts only (Roboto Flex has a width axis)
     val face: Int = 0,                // 0 = classic, 1 = One UI inspired staggered digits
     val uiColumnVerticalGap: Float = 0.30f, // One UI face: left pair down / right pair up, in digit sizes
     val uiDigitGap: Float = 0.55f,     // One UI face: horizontal distance between digit columns
     val dateScale: Float = 0.10f,      // compact date size, fraction of clock digit size
     val dateOffsetY: Float = -0.06f,   // date baseline offset from digit bounds, in digit sizes
+    val dateOffsetX: Float = 0f,        // date horizontal offset from clock's left edge, in digit sizes
     // style
     val glass: Boolean = true,        // false = solid
     val color: Int = Color.WHITE,     // solid colour

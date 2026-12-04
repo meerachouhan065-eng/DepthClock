@@ -242,6 +242,9 @@ class MainActivity : Activity() {
         root.addView(seek("Date vertical position", cfg.dateOffsetY, -0.30f, 0.35f) {
             update(cfg.copy(dateOffsetY = it))
         })
+        root.addView(seek("Date horizontal position", cfg.dateOffsetX, -0.50f, 0.80f) {
+            update(cfg.copy(dateOffsetX = it))
+        })
         root.addView(seek("Date size", cfg.dateScale, 0.06f, 0.24f) {
             update(cfg.copy(dateScale = it))
         })
@@ -259,6 +262,12 @@ class MainActivity : Activity() {
             }
         }
         root.addView(fontSpinner)
+        root.addView(button("Apply reference font · Plus Jakarta Sans ExtraBold") {
+            val refFont = names.indexOfFirst { it.replace(" ", "").startsWith("PlusJakartaSans", ignoreCase = true) }
+                .let { if (it >= 0) it else 7 }
+            update(cfg.copy(font = refFont.coerceIn(0, names.lastIndex), weight = 800, width = 100))
+            fontSpinner.setSelection(refFont.coerceIn(0, names.lastIndex))
+        })
         root.addView(button("Fonts compare karo (preview)") {
             startActivityForResult(Intent(this@MainActivity, FontPreviewActivity::class.java), reqFont)
         })
