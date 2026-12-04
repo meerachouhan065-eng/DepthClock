@@ -109,8 +109,9 @@ class FrameCompositor(private val ctx: Context) {
         val bgF = bg?.let { bgFitted(it, w + 2 * mx, h + 2 * my, gKey, gf) }
         if (bgF != null) c.drawBitmap(bgF, ix, iy, null)
         val fgF = fg?.let { fgFitted(it, w + 2 * mx, h + 2 * my, gKey, gf) }
+        if (fgF != null && !cfg.depthEnabled) c.drawBitmap(fgF, ix, iy, null)
         drawClock(c, w, h, bgF, fgF, bg, cfg, now, cdx, cdy, mx, my)
-        if (fgF != null) c.drawBitmap(fgF, ix, iy, null)
+        if (fgF != null && cfg.depthEnabled) c.drawBitmap(fgF, ix, iy, null)
     }
 
     private fun blurred(bgF: Bitmap, bgSrc: Bitmap, w: Int, h: Int, cfg: ClockCfg, mx: Int, my: Int): Bitmap {

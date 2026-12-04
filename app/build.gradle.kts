@@ -9,8 +9,8 @@ android {
         applicationId = "com.example.depthclock"
         minSdk = 28
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.5-grade"
+        versionCode = 7
+        versionName = "0.6-auto-layout"
     }
     signingConfigs {
         getByName("debug") {
@@ -29,4 +29,6 @@ android {
 }
 dependencies {
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    implementation("com.google.android.gms:play-services-mlkit-face-detection:17.1.0")
+    implementation("androidx.palette:palette:1.1.0")
 }

@@ -21,7 +21,10 @@ import com.example.depthclock.fonts.FontCatalog
 import com.example.depthclock.motion.TiltController
 import com.example.depthclock.render.FrameCompositor
 import com.example.depthclock.render.MaskRefiner
+import com.example.depthclock.render.ClockPositionSolver
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import java.util.Date
@@ -369,23 +372,60 @@ class MainActivity : Activity() {
                         try { refined = MaskRefiner.cutout(bmp, conf) } catch (e: Throwable) { refined = null }
                     }
                     val cut = refined ?: basic
-                    runOnUiThread {
-                        if (cut == null) {
-                            Toast.makeText(this, "Subject nahi mila", Toast.LENGTH_LONG).show()
-                        } else {
-                            bg = bmp; fg = cut
-                            preview.invalidate()
-                            Toast.makeText(this,
-                                if (refined != null) "Subject mask: refined ✓" else "Subject mask: basic (refine nahi hua)",
-                                Toast.LENGTH_SHORT).show()
-                        }
+                    if (cut == null) {
+                        runOnUiThread { Toast.makeText(this, "Subject nahi mila", Toast.LENGTH_LONG).show() }
+                        return@thread
                     }
-                    if (cut != null) Store.saveImages(applicationContext, bmp, cut)
+                    val detector = FaceDetection.getClient(
+                        FaceDetectorOptions.Builder()
+                            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                            .build()
+                    )
+                    detector.process(InputImage.fromBitmap(bmp, 0))
+                        .addOnSuccessListener { faces ->
+                            detector.close()
+                            applyAutoPlacement(bmp, cut, refined != null, faces.map { it.boundingBox })
+                        }
+                        .addOnFailureListener {
+                            detector.close()
+                            // Face model can be unavailable on first run; still place using mask + background.
+                            applyAutoPlacement(bmp, cut, refined != null, emptyList())
+                        }
                 }
             }
             .addOnFailureListener { e ->
                 Toast.makeText(this, "Segmentation fail (model download pending ho sakta hai, thodi der baad retry): ${e.message}", Toast.LENGTH_LONG).show()
             }
+    }
+
+    private fun applyAutoPlacement(bmp: Bitmap, cut: Bitmap, refined: Boolean, faces: List<Rect>) {
+        val dm = resources.displayMetrics
+        val result = try {
+            ClockPositionSolver.findBestClockSpot(bmp, cut, faces, dm.widthPixels, dm.heightPixels)
+        } catch (_: Exception) {
+            null
+        }
+        runOnUiThread {
+            bg = bmp
+            fg = cut
+            if (result != null) {
+                cfg = cfg.copy(
+                    x = result.x / dm.widthPixels.toFloat(),
+                    y = result.y / dm.heightPixels.toFloat(),
+                    size = (cfg.size * result.scale).coerceIn(0.08f, 0.45f),
+                    depthEnabled = result.isDepthEnabled,
+                    color = result.textColor
+                )
+                update(cfg)
+            } else {
+                preview.invalidate()
+            }
+            val status = if (refined) "Subject mask refined" else "Basic subject mask"
+            val position = result?.let { " · ${it.zone}" } ?: ""
+            val depth = if (result?.isDepthEnabled == false) " · depth off for readability" else ""
+            Toast.makeText(this, "$status · auto clock placement$position$depth", Toast.LENGTH_LONG).show()
+        }
+        Store.saveImages(applicationContext, bmp, cut)
     }
 
     // ---------- Set wallpaper ----------

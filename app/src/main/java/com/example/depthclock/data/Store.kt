@@ -31,6 +31,7 @@ object Store {
             glass = p.getBoolean("glass", d.glass),
             color = p.getInt("color", d.color),
             autoColor = p.getBoolean("autoColor", d.autoColor),
+            depthEnabled = p.getBoolean("depthEnabled", d.depthEnabled),
             tint = p.getInt("tint", d.tint),
             tintStrength = p.getFloat("tintStrength", d.tintStrength),
             opacity = p.getFloat("opacity", d.opacity),
@@ -69,6 +70,7 @@ object Store {
             .putFloat("dateOffsetY", g.dateOffsetY)
             .putBoolean("glass", g.glass).putInt("color", g.color)
             .putBoolean("autoColor", g.autoColor)
+            .putBoolean("depthEnabled", g.depthEnabled)
             .putInt("tint", g.tint).putFloat("tintStrength", g.tintStrength)
             .putFloat("opacity", g.opacity).putFloat("frost", g.frost)
             .putFloat("blur", g.blur).putFloat("refraction", g.refraction)

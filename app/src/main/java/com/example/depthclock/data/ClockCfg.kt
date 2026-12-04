@@ -25,6 +25,7 @@ data class ClockCfg(
     val glass: Boolean = true,        // false = solid
     val color: Int = Color.WHITE,     // solid colour
     val autoColor: Boolean = true,    // adapt to the wallpaper; false keeps manual colors
+    val depthEnabled: Boolean = true,  // false draws the clock above the subject cutout
     // glass material
     val tint: Int = 0xFFB9B4F0.toInt(),
     val tintStrength: Float = 0.42f,
