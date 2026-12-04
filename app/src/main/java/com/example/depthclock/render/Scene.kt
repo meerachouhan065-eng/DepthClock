@@ -2,12 +2,12 @@ package com.example.depthclock.render
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Handler
@@ -18,7 +18,6 @@ import java.util.Date
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -49,18 +48,13 @@ class Scene(private val ctx: Context) {
     private val failed = HashSet<String>()
     private var gen = 0
 
-    private val fluteAngle = 14f
     private val stripPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val linePaint = Paint().apply { color = Color.WHITE; strokeWidth = 1.5f }
     private val flutePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var fluteShader: LinearGradient? = null
     private var fluteColW = 0f
     private val fluteMat = Matrix()
-    private var shaderA: BitmapShader? = null
-    private var shaderB: BitmapShader? = null
-    private var lastA: Bitmap? = null
-    private var lastB: Bitmap? = null
-    private val shaderMat = Matrix()
+    private val srcR = Rect()
     private val dstR = RectF()
     private val wakePaint = Paint()
 
@@ -75,10 +69,6 @@ class Scene(private val ctx: Context) {
         sides.clear()
         loading.clear()
         failed.clear()
-        shaderA = null
-        shaderB = null
-        lastA = null
-        lastB = null
     }
 
     private fun baseFor(bg: Bitmap?, fg: Bitmap?): Ver {
@@ -222,24 +212,14 @@ class Scene(private val ctx: Context) {
         c: Canvas, w: Int, h: Int, vFrom: Ver, vTo: Ver, cfg: ClockCfg,
         t: Float, tiltX: Float, tiltY: Float, dir: Float
     ) {
-        val angle = fluteAngle * dir
-        val cx = w * 0.5f
-        val cy = h * 0.5f
-        val diag = hypot(w.toFloat(), h.toFloat())
-        val cols = 14
-        val colW = diag / cols
-        val left0 = cx - diag * 0.5f
-        val top0 = cy - diag * 0.5f
-        val bot0 = cy + diag * 0.5f
-        c.save()
-        c.rotate(angle, cx, cy)
+        val cols = 12
+        val colW = w / cols.toFloat()
         for (i in 0 until cols) {
-            val x0 = left0 + i * colW
-            val x1 = x0 + colW
+            val x0 = i * colW
+            val x1 = if (i == cols - 1) w.toFloat() else x0 + colW
             val p = fluteColumnProgress(i, cols, t, dir)
             c.save()
-            c.clipRect(x0, top0, x1, bot0)
-            c.rotate(-angle, cx, cy)
+            c.clipRect(x0, 0f, x1, h.toFloat())
             if (p < 0.999f) {
                 val alphaA = ((1f - p) * 255f).toInt().coerceIn(0, 255)
                 vFrom.comp.drawForegroundOnly(c, w, h, vFrom.fg, cfg, tiltX, tiltY, alphaA)
@@ -250,7 +230,6 @@ class Scene(private val ctx: Context) {
             }
             c.restore()
         }
-        c.restore()
     }
 
     private fun fluteColumnProgress(i: Int, cols: Int, t: Float, dir: Float): Float {
@@ -269,23 +248,8 @@ class Scene(private val ctx: Context) {
     }
 
     private fun drawFlutedStrips(c: Canvas, w: Int, h: Int, a: Bitmap, b: Bitmap, t: Float, dir: Float) {
-        val angle = fluteAngle * dir
-        val cx = w * 0.5f
-        val cy = h * 0.5f
-        val diag = hypot(w.toFloat(), h.toFloat())
-        val cols = 14
-        val colW = diag / cols
-        val left0 = cx - diag * 0.5f
-        val top0 = cy - diag * 0.5f
-        val bot0 = cy + diag * 0.5f
-        if (lastA !== a) {
-            shaderA = BitmapShader(a, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            lastA = a
-        }
-        if (lastB !== b) {
-            shaderB = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            lastB = b
-        }
+        val cols = 12
+        val colW = w / cols.toFloat()
         if (fluteShader == null || fluteColW != colW) {
             fluteShader = LinearGradient(
                 0f, 0f, colW, 0f,
@@ -297,45 +261,39 @@ class Scene(private val ctx: Context) {
         }
 
         val env = FloatArray(cols)
-        c.save()
-        c.rotate(angle, cx, cy)
         for (i in 0 until cols) {
             val noise = hash01(i)
-            val x0 = left0 + i * colW
-            val x1 = x0 + colW
+            val x0 = i * colW
+            val x1 = if (i == cols - 1) w.toFloat() else x0 + colW
 
             val p = fluteColumnProgress(i, cols, t, dir)
             val e = sin(Math.PI * p).toFloat()
             env[i] = e
 
             val off = e * colW * 1.15f * dir * (0.7f + 0.6f * noise)
-            dstR.set(x0, top0, x1, bot0)
+            val mag = e * colW * 0.70f
+            val sl = (x0 + off - mag * 0.5f).coerceIn(0f, w - 2f)
+            val sr = (x1 + off + mag * 0.5f).coerceIn(sl + 1f, w.toFloat())
+
+            srcR.set(sl.toInt(), 0, sr.toInt().coerceAtLeast(sl.toInt() + 1), h)
+            dstR.set(x0, 0f, x1, h.toFloat())
 
             if (p < 0.999f) {
-                shaderMat.setRotate(-angle, cx, cy)
-                shaderMat.preTranslate(-off, 0f)
-                shaderA!!.setLocalMatrix(shaderMat)
-                stripPaint.shader = shaderA
                 stripPaint.alpha = 255
-                c.drawRect(dstR, stripPaint)
+                c.drawBitmap(a, srcR, dstR, stripPaint)
             }
             if (p > 0.001f) {
-                shaderMat.setRotate(-angle, cx, cy)
-                shaderMat.preTranslate(-off, 0f)
-                shaderB!!.setLocalMatrix(shaderMat)
-                stripPaint.shader = shaderB
                 stripPaint.alpha = (p * 255).toInt().coerceIn(0, 255)
-                c.drawRect(dstR, stripPaint)
+                c.drawBitmap(b, srcR, dstR, stripPaint)
             }
             if (e > 0.01f) {
-                fluteMat.setTranslate(x0, top0)
+                fluteMat.setTranslate(x0, 0f)
                 fluteShader!!.setLocalMatrix(fluteMat)
                 flutePaint.shader = fluteShader
                 flutePaint.alpha = (e * 225f).toInt().coerceIn(0, 225)
                 c.drawRect(dstR, flutePaint)
             }
         }
-        stripPaint.shader = null
         stripPaint.alpha = 255
         flutePaint.alpha = 255
 
@@ -343,11 +301,9 @@ class Scene(private val ctx: Context) {
             val e = env[i]
             if (e > 0.02f) {
                 linePaint.alpha = (e * 95f).toInt().coerceIn(0, 95)
-                val x = left0 + i * colW
-                c.drawLine(x, top0, x, bot0, linePaint)
+                val x = i * colW
+                c.drawLine(x, 0f, x, h.toFloat(), linePaint)
             }
         }
-        linePaint.alpha = 255
-        c.restore()
     }
 }
