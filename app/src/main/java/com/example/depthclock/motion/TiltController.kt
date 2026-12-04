@@ -20,6 +20,7 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
 
     var smooth = 0.5f
     var invert = false
+    var speed = 1.0f
 
     private var running = false
     private var animating = false
@@ -88,7 +89,8 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
     }
 
     private fun step() {
-        val k = 0.30f - smooth.coerceIn(0f, 1f) * 0.26f
+        val k = ((0.30f - smooth.coerceIn(0f, 1f) * 0.26f) * speed.coerceIn(0.25f, 2.5f))
+            .coerceIn(0.02f, 0.75f)
         cx += (tx - cx) * k
         cy += (ty - cy) * k
         val done = abs(tx - cx) < 0.002f && abs(ty - cy) < 0.002f

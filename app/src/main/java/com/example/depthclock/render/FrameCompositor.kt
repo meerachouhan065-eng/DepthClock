@@ -106,7 +106,7 @@ class FrameCompositor(private val ctx: Context) {
         c.drawColor(Color.BLACK)
         if (bg == null) return
         val bgF = bgFitted(bg, w, h, ImageGrade.key(cfg), ImageGrade.filter(cfg))
-        val factor = if (cfg.tilt) -1f else 0f
+        val factor = if (cfg.tilt && cfg.parallax) -1f else 0f
         drawLayerWithParallax(c, bgF, w, h, tiltX, tiltY, factor)
     }
 
@@ -116,7 +116,7 @@ class FrameCompositor(private val ctx: Context) {
     ) {
         if (fg == null || alpha <= 0) return
         val fgF = fgFitted(fg, w, h, ImageGrade.key(cfg), ImageGrade.filter(cfg))
-        val factor = if (cfg.tilt) 1.15f else 0f
+        val factor = if (cfg.tilt && cfg.parallax) 1.15f else 0f
         drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, factor, alpha)
     }
 
@@ -139,18 +139,19 @@ class FrameCompositor(private val ctx: Context) {
         val gf = ImageGrade.filter(cfg)
         val bgF = bg?.let { bgFitted(it, w, h, gKey, gf) }
         val fgF = fg?.let { fgFitted(it, w, h, gKey, gf) }
+        val parallax = cfg.tilt && cfg.parallax
 
         if (bgF != null) {
-            drawLayerWithParallax(c, bgF, w, h, tiltX, tiltY, if (cfg.tilt) -1f else 0f)
+            drawLayerWithParallax(c, bgF, w, h, tiltX, tiltY, if (parallax) -1f else 0f)
         }
         if (fgF != null && !cfg.depthEnabled) {
-            drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, if (cfg.tilt) 1.15f else 0f)
+            drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, if (parallax) 1.15f else 0f)
         }
-        val clockShiftX = if (cfg.tilt) tiltX * w * 0.003f else 0f
-        val clockShiftY = if (cfg.tilt) tiltY * h * 0.002f else 0f
+        val clockShiftX = if (parallax) tiltX * w * 0.003f else 0f
+        val clockShiftY = if (parallax) tiltY * h * 0.002f else 0f
         drawClock(c, w, h, bgF, fgF, bg, cfg, now, clockShiftX, clockShiftY, 0, 0)
         if (fgF != null && cfg.depthEnabled) {
-            drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, if (cfg.tilt) 1.15f else 0f)
+            drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, if (parallax) 1.15f else 0f)
         }
     }
 

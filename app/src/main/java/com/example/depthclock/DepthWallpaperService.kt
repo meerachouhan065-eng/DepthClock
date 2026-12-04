@@ -107,6 +107,7 @@ class DepthWallpaperService : WallpaperService() {
         private fun applyTilt() {
             tilt.smooth = cfg.tiltSmooth
             tilt.invert = cfg.tiltInvert
+            tilt.speed = cfg.transitionSpeed
             if (visible && cfg.tilt) {
                 tilt.start()
             } else {

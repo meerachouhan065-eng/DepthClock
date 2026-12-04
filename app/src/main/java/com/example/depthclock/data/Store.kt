@@ -51,7 +51,9 @@ object Store {
             gradeTint = p.getFloat("gradeTint", d.gradeTint),
             tilt = p.getBoolean("tilt", d.tilt),
             tiltSmooth = p.getFloat("tiltSmooth", d.tiltSmooth),
-            tiltInvert = p.getBoolean("tiltInvert", d.tiltInvert)
+            tiltInvert = p.getBoolean("tiltInvert", d.tiltInvert),
+            parallax = p.getBoolean("parallax", d.parallax),
+            transitionSpeed = p.getFloat("transitionSpeed", d.transitionSpeed)
         )
     }
 
@@ -82,6 +84,8 @@ object Store {
             .putFloat("gradeTemp", g.gradeTemp).putFloat("gradeTint", g.gradeTint)
             .putBoolean("tilt", g.tilt).putFloat("tiltSmooth", g.tiltSmooth)
             .putBoolean("tiltInvert", g.tiltInvert)
+            .putBoolean("parallax", g.parallax)
+            .putFloat("transitionSpeed", g.transitionSpeed)
             .apply()
     }
 

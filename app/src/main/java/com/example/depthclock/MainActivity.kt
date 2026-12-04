@@ -90,6 +90,7 @@ class MainActivity : Activity() {
     private fun syncTilt() {
         tilt.smooth = cfg.tiltSmooth
         tilt.invert = cfg.tiltInvert
+        tilt.speed = cfg.transitionSpeed
         if (cfg.tilt) {
             tilt.start()
         } else {
@@ -335,7 +336,9 @@ class MainActivity : Activity() {
 
         root.addView(section("Tilt effect"))
         root.addView(toggle("Tilt wallpaper transition on", cfg.tilt) { update(cfg.copy(tilt = it)) })
+        root.addView(toggle("3D parallax effect", cfg.parallax) { update(cfg.copy(parallax = it)) })
         root.addView(seek("Smoothness (right = zyada smooth)", cfg.tiltSmooth, 0f, 1f) { update(cfg.copy(tiltSmooth = it)) })
+        root.addView(seek("Transition speed (left = slow, right = fast)", cfg.transitionSpeed, 0.25f, 2.5f) { update(cfg.copy(transitionSpeed = it)) })
         root.addView(toggle("Direction invert", cfg.tiltInvert) { update(cfg.copy(tiltInvert = it)) })
 
         root.addView(section("Side wallpaper sets"))

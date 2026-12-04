@@ -48,5 +48,7 @@ data class ClockCfg(
     // Tilt-driven wallpaper changes; clock stays fixed.
     val tilt: Boolean = true,
     val tiltSmooth: Float = 0.5f,     // zyada = zyada smooth/slow
-    val tiltInvert: Boolean = false
+    val tiltInvert: Boolean = false,
+    val parallax: Boolean = false,
+    val transitionSpeed: Float = 1.0f
 )
