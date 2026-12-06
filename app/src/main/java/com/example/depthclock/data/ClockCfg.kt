@@ -16,10 +16,13 @@ data class ClockCfg(
     val font: Int = 7,                // bundled Plus Jakarta Sans variable (after 7 system faces)
     val weight: Int = 800,            // bold geometric clock numerals
     val width: Int = 100,             // variable fonts only (Roboto Flex has a width axis)
+    val letterSpacing: Float = -0.02f,
+    val greeting: String = "",
     val face: Int = 0,                // 0 = classic, 1 = One UI inspired staggered digits
     val uiColumnVerticalGap: Float = 0.30f, // One UI face: left pair down / right pair up, in digit sizes
     val uiDigitGap: Float = 0.55f,     // One UI face: horizontal distance between digit columns
     val dateScale: Float = 0.10f,      // compact date size, fraction of clock digit size
+    val dateFormat: Int = 0,           // 0 = two lines, 1 = EEE, MMM d, 2 = EEE MM/dd
     val dateOffsetY: Float = -0.06f,   // date baseline offset from digit bounds, in digit sizes
     val dateOffsetX: Float = 0f,        // date horizontal offset from clock's left edge, in digit sizes
     // style

@@ -23,10 +23,13 @@ object Store {
             font = p.getInt("font", d.font),
             weight = p.getInt("weight", d.weight),
             width = p.getInt("width", d.width),
+            letterSpacing = p.getFloat("letterSpacing", d.letterSpacing),
+            greeting = p.getString("greeting", d.greeting) ?: d.greeting,
             face = p.getInt("face", d.face),
             uiColumnVerticalGap = p.getFloat("uiColumnVerticalGap", p.getFloat("uiRowGap", d.uiColumnVerticalGap)),
             uiDigitGap = p.getFloat("uiDigitGap", d.uiDigitGap),
             dateScale = p.getFloat("dateScale", d.dateScale),
+            dateFormat = p.getInt("dateFormat", d.dateFormat),
             dateOffsetY = p.getFloat("dateOffsetY", d.dateOffsetY),
             dateOffsetX = p.getFloat("dateOffsetX", d.dateOffsetX),
             glass = p.getBoolean("glass", d.glass),
@@ -64,10 +67,12 @@ object Store {
             .putBoolean("stacked", g.stacked).putBoolean("h24", g.h24)
             .putBoolean("showDate", g.showDate)
             .putInt("font", g.font).putInt("weight", g.weight).putInt("width", g.width)
+            .putFloat("letterSpacing", g.letterSpacing).putString("greeting", g.greeting)
             .putInt("face", g.face)
             .putFloat("uiColumnVerticalGap", g.uiColumnVerticalGap)
             .putFloat("uiDigitGap", g.uiDigitGap)
             .putFloat("dateScale", g.dateScale)
+            .putInt("dateFormat", g.dateFormat)
             .putFloat("dateOffsetY", g.dateOffsetY)
             .putFloat("dateOffsetX", g.dateOffsetX)
             .putBoolean("glass", g.glass).putInt("color", g.color)

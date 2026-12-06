@@ -36,6 +36,7 @@ class FrameCompositor(private val ctx: Context) {
     private var layout: ClockLayout? = null
     private var glassDrawn = false
     private var adaptive = AdaptiveColor.Result(Color.WHITE, Color.WHITE)
+    private var autoContrast = AdaptiveColor.Result(Color.WHITE, Color.WHITE)
 
     fun invalidateClock() { clockMinute = -1L }
 
@@ -190,8 +191,10 @@ class FrameCompositor(private val ctx: Context) {
         if (stale) {
             val lay = ClockLayoutEngine.build(ctx, w, h, cfg, now, textPaint, datePaint)
             layout = lay
-            adaptive = if (cfg.autoColor) AdaptiveColor.analyze(bgF, fgF, lay.bounds, cfg, mx, my)
-                else AdaptiveColor.Result(cfg.color, cfg.tint)
+            autoContrast = if (cfg.autoColor || cfg.glass) {
+                AdaptiveColor.analyze(bgF, fgF, lay.bounds, cfg, mx, my)
+            } else AdaptiveColor.Result(cfg.color, cfg.tint)
+            adaptive = if (cfg.autoColor) autoContrast else AdaptiveColor.Result(cfg.color, cfg.tint)
             glassDrawn = cfg.glass && bgF != null && bgSrc != null
             if (glassDrawn) {
                 glass.render(w, h, lay, if (cfg.autoColor) cfg.copy(tint = adaptive.tint) else cfg,
@@ -215,9 +218,23 @@ class FrameCompositor(private val ctx: Context) {
         }
         val date = lay.date
         if (date != null) {
-            val baseCol = if (cfg.autoColor) adaptive.text else cfg.color
+            val baseCol = if (cfg.autoColor || cfg.glass) autoContrast.text else cfg.color
             datePaint.color = Color.argb(235, Color.red(baseCol), Color.green(baseCol), Color.blue(baseCol))
             for (line in date) c.drawText(line.text, line.x, line.baseline, datePaint)
+        }
+        if (cfg.greeting.isNotBlank()) {
+            val oldAlign = datePaint.textAlign
+            val oldSize = datePaint.textSize
+            val oldColor = datePaint.color
+            datePaint.textAlign = Paint.Align.CENTER
+            datePaint.textSize = h * 0.028f
+            datePaint.color = if (cfg.autoColor || cfg.glass) autoContrast.text else cfg.color
+            datePaint.setShadowLayer(h * 0.004f, 0f, h * 0.001f, Color.argb(110, 0, 0, 0))
+            c.drawText(cfg.greeting.trim(), w * 0.5f, h * 0.87f, datePaint)
+            datePaint.clearShadowLayer()
+            datePaint.textAlign = oldAlign
+            datePaint.textSize = oldSize
+            datePaint.color = oldColor
         }
         c.restore()
     }

@@ -1,6 +1,7 @@
 package com.example.depthclock
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -11,6 +12,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.Choreographer
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.*
@@ -48,6 +50,16 @@ class MainActivity : Activity() {
     private lateinit var controls: LinearLayout
     private var tiltX = 0f
     private var tiltY = 0f
+    private var previewWake = 1f
+    private var previewWakeStartNs = 0L
+    private val choreographer by lazy(LazyThreadSafetyMode.NONE) { Choreographer.getInstance() }
+    private val previewWakeFrame = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            previewWake = ((frameTimeNanos - previewWakeStartNs) / 650_000_000f).coerceIn(0f, 1f)
+            if (::preview.isInitialized) preview.invalidate()
+            if (previewWake < 1f) choreographer.postFrameCallback(this)
+        }
+    }
     private val reqPick = 1
     private val reqFont = 2
     private val reqSideImage = 3
@@ -83,6 +95,8 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        choreographer.removeFrameCallback(previewWakeFrame)
+        previewWake = 1f
         tilt.stop()
         super.onPause()
     }
@@ -91,6 +105,14 @@ class MainActivity : Activity() {
         tilt.smooth = cfg.tiltSmooth
         tilt.invert = cfg.tiltInvert
         tilt.speed = cfg.transitionSpeed
+        val powerSaveMode = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode
+        if (::tiltStatus.isInitialized) {
+            tiltStatus.text = when {
+                cfg.tilt && powerSaveMode -> "Tilt paused · Battery Saver ON"
+                cfg.tilt -> "Tilt input: ${(kotlin.math.abs(tiltX) * 100f).toInt()}% · ${if (tiltX < -0.01f) "LEFT" else if (tiltX > 0.01f) "RIGHT" else "CENTER"}"
+                else -> "Tilt disabled"
+            }
+        }
         if (cfg.tilt) {
             tilt.start()
         } else {
@@ -127,8 +149,13 @@ class MainActivity : Activity() {
         cb: (Float) -> Unit
     ): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
+        fun labelFor(value: Float): String {
+            val percent = (((value - lo) / (hi - lo)) * 100f).toInt().coerceIn(0, 100)
+            val extra = if (showValue) " · ${String.format(java.util.Locale.US, "%.2f×", value)}" else ""
+            return "$name · $percent%$extra"
+        }
         val label = TextView(this).apply {
-            text = if (showValue) "$name · ${String.format(java.util.Locale.US, "%.2f×", v)}" else name
+            text = labelFor(v)
         }
         box.addView(label)
         box.addView(SeekBar(this).apply {
@@ -138,7 +165,7 @@ class MainActivity : Activity() {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     if (fromUser) {
                         val value = lo + (hi - lo) * p / 1000f
-                        if (showValue) label.text = "$name · ${String.format(java.util.Locale.US, "%.2f×", value)}"
+                        label.text = labelFor(value)
                         cb(value)
                     }
                 }
@@ -168,13 +195,16 @@ class MainActivity : Activity() {
 
     private fun presetRows(): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for (rowStart in intArrayOf(0, 2)) {
+        for (rowStart in GlassPresets.names.indices step 2) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (i in rowStart until rowStart + 2) {
+            for (i in rowStart until minOf(rowStart + 2, GlassPresets.names.size)) {
                 row.addView(button(GlassPresets.names[i]) {
                     update(GlassPresets.apply(cfg, i))
                     rebuildControls()
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            if (row.childCount == 1) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
             box.addView(row)
         }
@@ -200,6 +230,13 @@ class MainActivity : Activity() {
                 }
             }
             clipToOutline = true
+            setOnClickListener {
+                choreographer.removeFrameCallback(previewWakeFrame)
+                previewWake = 0f
+                previewWakeStartNs = System.nanoTime()
+                invalidate()
+                choreographer.postFrameCallback(previewWakeFrame)
+            }
         }
         holder.addView(preview, FrameLayout.LayoutParams(pw, ph, Gravity.CENTER_HORIZONTAL))
         outer.addView(holder, LinearLayout.LayoutParams(
@@ -268,6 +305,18 @@ class MainActivity : Activity() {
         root.addView(toggle("Stacked (HH upar, MM neeche)", cfg.stacked) { update(cfg.copy(stacked = it)) })
         root.addView(toggle("24-hour format", cfg.h24) { update(cfg.copy(h24 = it)) })
         root.addView(toggle("Date dikhao", cfg.showDate) { update(cfg.copy(showDate = it)) })
+        root.addView(TextView(this).apply { text = "Date format"; setPadding(0, dp(6), 0, dp(2)) })
+        root.addView(Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("2-line (MM/dd + Day)", "1-line (Day, Mon D)", "1-line (Day MM/dd)"))
+            setSelection(cfg.dateFormat.coerceIn(0, 2))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (position != cfg.dateFormat) update(cfg.copy(dateFormat = position))
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        })
         root.addView(seek("Date vertical position", cfg.dateOffsetY, -0.30f, 0.35f) {
             update(cfg.copy(dateOffsetY = it))
         })
@@ -276,6 +325,19 @@ class MainActivity : Activity() {
         })
         root.addView(seek("Date size", cfg.dateScale, 0.06f, 0.24f) {
             update(cfg.copy(dateScale = it))
+        })
+        root.addView(button("Set greeting text (e.g. hello)") {
+            val input = EditText(this).apply {
+                setSingleLine(true)
+                setText(cfg.greeting)
+                hint = "hello"
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Lockscreen greeting")
+                .setView(input)
+                .setPositiveButton("OK") { _, _ -> update(cfg.copy(greeting = input.text.toString().trim())) }
+                .setNegativeButton("Clear") { _, _ -> update(cfg.copy(greeting = "")) }
+                .show()
         })
 
         root.addView(section("Font"))
@@ -299,6 +361,9 @@ class MainActivity : Activity() {
         })
         root.addView(button("Fonts compare karo (preview)") {
             startActivityForResult(Intent(this@MainActivity, FontPreviewActivity::class.java), reqFont)
+        })
+        root.addView(seek("Letter spacing", cfg.letterSpacing, -0.10f, 0.15f) {
+            update(cfg.copy(letterSpacing = it))
         })
         root.addView(seek("Weight (sirf variable fonts)", cfg.weight.toFloat(), 100f, 900f) { update(cfg.copy(weight = it.toInt())) })
         root.addView(seek("Width (Roboto Flex jaise fonts)", cfg.width.toFloat(), 25f, 151f) { update(cfg.copy(width = it.toInt())) })
@@ -383,7 +448,7 @@ class MainActivity : Activity() {
 
     inner class PreviewView(ctx: Context) : View(ctx) {
         override fun onDraw(canvas: Canvas) {
-            scene.draw(canvas, width, height, bg, fg, cfg, Date(), tiltX, tiltY)
+            scene.draw(canvas, width, height, bg, fg, cfg, Date(), tiltX, tiltY, previewWake)
         }
     }
 

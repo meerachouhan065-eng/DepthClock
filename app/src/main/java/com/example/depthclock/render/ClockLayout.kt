@@ -37,6 +37,7 @@ object ClockLayoutEngine {
         paint.isAntiAlias = true
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = size
+        paint.letterSpacing = cfg.letterSpacing
         FontCatalog.apply(ctx, paint, cfg)
 
         val r = Rect()
@@ -64,20 +65,10 @@ object ClockLayoutEngine {
                 val rf = RectF(x - half + tb.left, baseline + tb.top, x - half + tb.right, baseline + tb.bottom)
                 if (i == 0) bounds.set(rf) else bounds.union(rf)
             }
-            datePaint.reset()
-            datePaint.isAntiAlias = true
-            datePaint.textAlign = Paint.Align.LEFT
-            datePaint.textSize = size * cfg.dateScale
-            datePaint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            val date = if (cfg.showDate) {
-                val dateX = bounds.left + size * cfg.dateOffsetX
-                val firstBaseline = bounds.top + size * cfg.dateOffsetY
-                val dateText = datePaint.textSize
-                listOf(
-                    ClockLayout.Line(SimpleDateFormat("MM/dd", loc).format(now), dateX, firstBaseline),
-                    ClockLayout.Line(SimpleDateFormat("EEE", loc).format(now), dateX, firstBaseline + dateText * 1.1f)
-                )
-            } else null
+            configureDatePaint(ctx, datePaint, cfg, size)
+            val dateX = bounds.left + size * cfg.dateOffsetX
+            val firstBaseline = bounds.top + size * cfg.dateOffsetY
+            val date = dateLines(now, loc, dateX, firstBaseline, datePaint, cfg)
             return ClockLayout(lines, bounds, size, date)
         }
 
@@ -99,21 +90,36 @@ object ClockLayoutEngine {
             if (i == 0) bounds.set(rf) else bounds.union(rf)
         }
 
-        var date: List<ClockLayout.Line>? = null
-        datePaint.reset()
-        datePaint.isAntiAlias = true
-        datePaint.textAlign = Paint.Align.LEFT
-        datePaint.textSize = size * cfg.dateScale
-        datePaint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        if (cfg.showDate) {
-            val dateX = bounds.left + size * cfg.dateOffsetX
-            val firstBaseline = bounds.top + size * cfg.dateOffsetY
-            val dateText = datePaint.textSize
-            date = listOf(
-                ClockLayout.Line(SimpleDateFormat("MM/dd", loc).format(now), dateX, firstBaseline),
-                ClockLayout.Line(SimpleDateFormat("EEE", loc).format(now), dateX, firstBaseline + dateText * 1.1f)
-            )
-        }
+        configureDatePaint(ctx, datePaint, cfg, size)
+        val dateX = bounds.left + size * cfg.dateOffsetX
+        val firstBaseline = bounds.top + size * cfg.dateOffsetY
+        val date = dateLines(now, loc, dateX, firstBaseline, datePaint, cfg)
         return ClockLayout(lines, bounds, size, date)
+    }
+
+    private fun configureDatePaint(ctx: Context, paint: Paint, cfg: ClockCfg, size: Float) {
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.textAlign = Paint.Align.LEFT
+        FontCatalog.apply(ctx, paint, cfg.copy(weight = 600))
+        paint.textSize = size * cfg.dateScale
+    }
+
+    private fun dateLines(
+        now: Date, locale: Locale, x: Float, firstBaseline: Float, paint: Paint, cfg: ClockCfg
+    ): List<ClockLayout.Line>? {
+        if (!cfg.showDate) return null
+        val format = cfg.dateFormat.coerceIn(0, 2)
+        val firstPattern = when (format) {
+            0 -> "MM/dd"
+            1 -> "EEE, MMM d"
+            else -> "EEE MM/dd"
+        }
+        val first = ClockLayout.Line(SimpleDateFormat(firstPattern, locale).format(now), x, firstBaseline)
+        if (format != 0) return listOf(first)
+        val second = ClockLayout.Line(
+            SimpleDateFormat("EEE", locale).format(now), x, firstBaseline + paint.textSize * 1.1f
+        )
+        return listOf(first, second)
     }
 }
