@@ -41,6 +41,7 @@ data class ClockCfg(
     val reflection: Float = 0.35f,
     val shadow: Float = 0.15f,
     val lift: Float = 0.35f,          // glass ke andar brightness (dark backgrounds ke liye)
+    val bgBlur: Float = 0f,           // depth-of-field blur behind the sharp subject
     // image grading (background + subject + glass backdrop)
     val gradeExposure: Float = 0f,    // stops, -1..1
     val gradeContrast: Float = 1f,

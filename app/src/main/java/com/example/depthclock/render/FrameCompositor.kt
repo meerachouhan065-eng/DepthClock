@@ -27,6 +27,8 @@ class FrameCompositor(private val ctx: Context) {
     private var fgFitKey = ""
     private var blurSmall: Bitmap? = null
     private var blurKey = ""
+    private var bgBlurBmp: Bitmap? = null
+    private var bgBlurKey = ""
 
     private var clockCfg: ClockCfg? = null
     private var clockMinute = -1L
@@ -107,8 +109,9 @@ class FrameCompositor(private val ctx: Context) {
         c.drawColor(Color.BLACK)
         if (bg == null) return
         val bgF = bgFitted(bg, w, h, ImageGrade.key(cfg), ImageGrade.filter(cfg))
+        val displayBg = bgDisplay(bgF, w, h, cfg)
         val factor = if (cfg.tilt && cfg.parallax) -1f else 0f
-        drawLayerWithParallax(c, bgF, w, h, tiltX, tiltY, factor)
+        drawLayerWithParallax(c, displayBg, w, h, tiltX, tiltY, factor)
     }
 
     fun drawForegroundOnly(
@@ -143,7 +146,7 @@ class FrameCompositor(private val ctx: Context) {
         val parallax = cfg.tilt && cfg.parallax
 
         if (bgF != null) {
-            drawLayerWithParallax(c, bgF, w, h, tiltX, tiltY, if (parallax) -1f else 0f)
+            drawLayerWithParallax(c, bgDisplay(bgF, w, h, cfg), w, h, tiltX, tiltY, if (parallax) -1f else 0f)
         }
         if (fgF != null && !cfg.depthEnabled) {
             drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, if (parallax) 1.15f else 0f)
@@ -160,9 +163,36 @@ class FrameCompositor(private val ctx: Context) {
         bgFit?.let { if (!it.isRecycled) it.recycle() }
         fgFit?.let { if (!it.isRecycled) it.recycle() }
         blurSmall?.let { if (!it.isRecycled) it.recycle() }
-        bgFit = null; fgFit = null; blurSmall = null
+        bgBlurBmp?.let { if (!it.isRecycled) it.recycle() }
+        bgFit = null; fgFit = null; blurSmall = null; bgBlurBmp = null
         bgFitKey = ""; fgFitKey = ""; blurKey = ""
+        bgBlurKey = ""
         layout = null
+    }
+
+    private fun bgDisplay(bgF: Bitmap, w: Int, h: Int, cfg: ClockCfg): Bitmap {
+        if (cfg.bgBlur <= 0.01f) {
+            bgBlurBmp?.let { if (!it.isRecycled) it.recycle() }
+            bgBlurBmp = null
+            bgBlurKey = ""
+            return bgF
+        }
+        val key = "$bgFitKey:${cfg.bgBlur}"
+        bgBlurBmp?.let { if (!it.isRecycled && bgBlurKey == key) return it }
+
+        val sw = max(1, w / S)
+        val sh = max(1, h / S)
+        val small = Bitmap.createScaledBitmap(bgF, sw, sh, true)
+        val radius = max(1, (cfg.bgBlur * 0.024f * h / S).roundToInt())
+        val blurredSmall = BlurUtil.boxBlur(small, radius)
+        if (small !== bgF && !small.isRecycled) small.recycle()
+        val scaled = Bitmap.createScaledBitmap(blurredSmall, w, h, true)
+        if (scaled !== blurredSmall && !blurredSmall.isRecycled) blurredSmall.recycle()
+
+        bgBlurBmp?.let { if (!it.isRecycled) it.recycle() }
+        bgBlurBmp = scaled
+        bgBlurKey = key
+        return scaled
     }
 
     private fun blurred(bgF: Bitmap, bgSrc: Bitmap, w: Int, h: Int, cfg: ClockCfg, mx: Int, my: Int): Bitmap {

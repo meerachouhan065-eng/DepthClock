@@ -46,6 +46,7 @@ object Store {
             reflection = p.getFloat("reflection", d.reflection),
             shadow = p.getFloat("shadow", d.shadow),
             lift = p.getFloat("lift", d.lift),
+            bgBlur = p.getFloat("bgBlur", d.bgBlur),
             gradeExposure = p.getFloat("gradeExposure", d.gradeExposure),
             gradeContrast = p.getFloat("gradeContrast", d.gradeContrast),
             gradeSaturation = p.getFloat("gradeSaturation", d.gradeSaturation),
@@ -84,6 +85,7 @@ object Store {
             .putFloat("edge", g.edge).putFloat("reflection", g.reflection)
             .putFloat("shadow", g.shadow)
             .putFloat("lift", g.lift)
+            .putFloat("bgBlur", g.bgBlur)
             .putFloat("gradeExposure", g.gradeExposure).putFloat("gradeContrast", g.gradeContrast)
             .putFloat("gradeSaturation", g.gradeSaturation).putFloat("gradeHue", g.gradeHue)
             .putFloat("gradeTemp", g.gradeTemp).putFloat("gradeTint", g.gradeTint)

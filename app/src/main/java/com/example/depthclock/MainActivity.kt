@@ -195,16 +195,13 @@ class MainActivity : Activity() {
 
     private fun presetRows(): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for (rowStart in GlassPresets.names.indices step 2) {
+        for (rowStart in intArrayOf(0, 2, 4)) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (i in rowStart until minOf(rowStart + 2, GlassPresets.names.size)) {
+            for (i in rowStart until rowStart + 2) {
                 row.addView(button(GlassPresets.names[i]) {
                     update(GlassPresets.apply(cfg, i))
                     rebuildControls()
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            }
-            if (row.childCount == 1) {
-                row.addView(View(this), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
             box.addView(row)
         }
@@ -275,8 +272,8 @@ class MainActivity : Activity() {
         root.addView(section("Clock face"))
         root.addView(Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Classic stacked", "One UI staggered"))
-            setSelection(cfg.face.coerceIn(0, 1))
+                listOf("Classic stacked", "One UI staggered", "ColorOS Flux"))
+            setSelection(cfg.face.coerceIn(0, 2))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                     if (position != cfg.face) {
@@ -397,6 +394,7 @@ class MainActivity : Activity() {
         root.addView(seek("Shadow", cfg.shadow, 0f, 1f) { update(cfg.copy(shadow = it)) })
 
         root.addView(section("Image grading"))
+        root.addView(seek("Background depth blur (Flux)", cfg.bgBlur, 0f, 1f) { update(cfg.copy(bgBlur = it)) })
         root.addView(seek("Exposure", cfg.gradeExposure, -1f, 1f) { update(cfg.copy(gradeExposure = it)) })
         root.addView(seek("Contrast", cfg.gradeContrast, 0.6f, 1.6f) { update(cfg.copy(gradeContrast = it)) })
         root.addView(seek("Saturation", cfg.gradeSaturation, 0f, 2f) { update(cfg.copy(gradeSaturation = it)) })

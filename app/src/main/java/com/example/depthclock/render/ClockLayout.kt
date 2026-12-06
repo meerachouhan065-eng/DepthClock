@@ -72,6 +72,44 @@ object ClockLayoutEngine {
             return ClockLayout(lines, bounds, size, date)
         }
 
+        if (cfg.face == 2) {
+            val fluxSize = size * 1.12f
+            paint.textSize = fluxSize
+            val fluxDigitBounds = Rect()
+            paint.getTextBounds("0", 0, 1, fluxDigitBounds)
+            val fluxDigitH = fluxDigitBounds.height().toFloat()
+            val texts = listOf(hh, mm)
+            val pitch = fluxSize * cfg.lineSpacing
+            val lines = ArrayList<ClockLayout.Line>()
+            val bounds = RectF()
+            val tb = Rect()
+            texts.forEachIndexed { i, text ->
+                val lineCy = cy + (i - (texts.size - 1) / 2f) * pitch
+                val baseline = lineCy + fluxDigitH / 2f
+                lines.add(ClockLayout.Line(text, cx, baseline))
+                paint.getTextBounds(text, 0, text.length, tb)
+                val start = cx - paint.measureText(text) / 2f
+                val rect = RectF(start + tb.left, baseline + tb.top, start + tb.right, baseline + tb.bottom)
+                if (i == 0) bounds.set(rect) else bounds.union(rect)
+            }
+
+            datePaint.reset()
+            datePaint.isAntiAlias = true
+            FontCatalog.apply(ctx, datePaint, cfg.copy(weight = 600))
+            datePaint.textSize = size * cfg.dateScale
+            datePaint.letterSpacing = 0.14f
+            datePaint.textAlign = Paint.Align.CENTER
+            val date = if (cfg.showDate) {
+                val dateText = SimpleDateFormat("EEE · MMM dd", loc).format(now).uppercase(loc)
+                listOf(ClockLayout.Line(
+                    dateText,
+                    cx + size * cfg.dateOffsetX,
+                    bounds.top + size * cfg.dateOffsetY
+                ))
+            } else null
+            return ClockLayout(lines, bounds, fluxSize, date)
+        }
+
         val texts = if (cfg.stacked) listOf(hh, mm) else listOf("$hh:$mm")
         val n = texts.size
         val pitch = size * cfg.lineSpacing
@@ -101,6 +139,7 @@ object ClockLayoutEngine {
         paint.reset()
         paint.isAntiAlias = true
         paint.textAlign = Paint.Align.LEFT
+        paint.letterSpacing = 0f
         FontCatalog.apply(ctx, paint, cfg.copy(weight = 600))
         paint.textSize = size * cfg.dateScale
     }
