@@ -29,25 +29,25 @@ object ClockLayoutEngine {
         val loc = Locale.getDefault()
         val hh = SimpleDateFormat(if (cfg.h24) "HH" else "hh", loc).format(now)
         val mm = SimpleDateFormat("mm", loc).format(now)
-        val size = cfg.size * h
+        val baseSize = cfg.size * h
+        val stretch = cfg.stretchY.coerceIn(0.75f, 1.85f)
+        val drawnSize = baseSize * stretch
         val cx = cfg.x * w
         val cy = cfg.y * h
 
         paint.reset()
         paint.isAntiAlias = true
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = size
+        paint.textSize = drawnSize
+        paint.textScaleX = 1f / stretch
         paint.letterSpacing = cfg.letterSpacing
         FontCatalog.apply(ctx, paint, cfg)
 
-        val r = Rect()
-        paint.getTextBounds("0", 0, 1, r)
-        val digitH = r.height().toFloat()
-
         if (cfg.face == 1) {
-            val row = size * cfg.lineSpacing
-            val gap = size * cfg.uiDigitGap
-            val columnOffset = size * cfg.uiColumnVerticalGap * 0.5f
+            val digitH = digitHeight(paint)
+            val row = drawnSize * cfg.lineSpacing
+            val gap = baseSize * cfg.uiDigitGap
+            val columnOffset = drawnSize * cfg.uiColumnVerticalGap * 0.5f
             val positions = listOf(
                 Triple(hh[0].toString(), cx - gap * 0.5f, cy - row * 0.5f + columnOffset),
                 Triple(hh[1].toString(), cx + gap * 0.5f, cy - row * 0.5f - columnOffset),
@@ -65,83 +65,132 @@ object ClockLayoutEngine {
                 val rf = RectF(x - half + tb.left, baseline + tb.top, x - half + tb.right, baseline + tb.bottom)
                 if (i == 0) bounds.set(rf) else bounds.union(rf)
             }
-            configureDatePaint(ctx, datePaint, cfg, size)
-            val dateX = bounds.left + size * cfg.dateOffsetX
-            val firstBaseline = bounds.top + size * cfg.dateOffsetY
+            configureDatePaint(ctx, datePaint, cfg, baseSize * cfg.dateScale)
+            val dateX = bounds.left + baseSize * cfg.dateOffsetX
+            val firstBaseline = bounds.top + baseSize * cfg.dateOffsetY
             val date = dateLines(now, loc, dateX, firstBaseline, datePaint, cfg)
-            return ClockLayout(lines, bounds, size, date)
+            return ClockLayout(lines, bounds, baseSize, date)
         }
 
         if (cfg.face == 2) {
-            val fluxSize = size * 1.12f
-            paint.textSize = fluxSize
-            val fluxDigitBounds = Rect()
-            paint.getTextBounds("0", 0, 1, fluxDigitBounds)
-            val fluxDigitH = fluxDigitBounds.height().toFloat()
-            val texts = listOf(hh, mm)
-            val pitch = fluxSize * cfg.lineSpacing
-            val lines = ArrayList<ClockLayout.Line>()
-            val bounds = RectF()
-            val tb = Rect()
-            texts.forEachIndexed { i, text ->
-                val lineCy = cy + (i - (texts.size - 1) / 2f) * pitch
-                val baseline = lineCy + fluxDigitH / 2f
-                lines.add(ClockLayout.Line(text, cx, baseline))
-                paint.getTextBounds(text, 0, text.length, tb)
-                val start = cx - paint.measureText(text) / 2f
-                val rect = RectF(start + tb.left, baseline + tb.top, start + tb.right, baseline + tb.bottom)
-                if (i == 0) bounds.set(rect) else bounds.union(rect)
-            }
-
-            datePaint.reset()
-            datePaint.isAntiAlias = true
-            FontCatalog.apply(ctx, datePaint, cfg.copy(weight = 600))
-            datePaint.textSize = size * cfg.dateScale
-            datePaint.letterSpacing = 0.14f
+            val (lines, bounds) = stackedLayout(hh, mm, cx, cy, drawnSize * 1.12f, cfg.lineSpacing, paint)
+            configureDatePaint(ctx, datePaint, cfg, baseSize * cfg.dateScale)
             datePaint.textAlign = Paint.Align.CENTER
-            val date = if (cfg.showDate) {
-                val dateText = SimpleDateFormat("EEE · MMM dd", loc).format(now).uppercase(loc)
-                listOf(ClockLayout.Line(
-                    dateText,
-                    cx + size * cfg.dateOffsetX,
-                    bounds.top + size * cfg.dateOffsetY
-                ))
-            } else null
-            return ClockLayout(lines, bounds, fluxSize, date)
+            datePaint.letterSpacing = 0.14f
+            val date = oneLineDate(
+                now, loc, "EEE · MMM dd", cx + baseSize * cfg.dateOffsetX,
+                bounds.top + baseSize * cfg.dateOffsetY, datePaint, cfg.showDate, uppercase = true
+            )
+            return ClockLayout(lines, bounds, baseSize, date)
         }
 
+        if (cfg.face == 3) {
+            val (lines, bounds) = stackedLayout(hh, mm, cx, cy, drawnSize * 1.08f, cfg.lineSpacing, paint)
+            configureDatePaint(ctx, datePaint, cfg, baseSize * cfg.dateScale)
+            datePaint.textAlign = Paint.Align.CENTER
+            datePaint.letterSpacing = 0.16f
+            val date = oneLineDate(
+                now, loc, "MMM dd  |  EEE", cx + baseSize * cfg.dateOffsetX,
+                bounds.top + baseSize * cfg.dateOffsetY, datePaint, cfg.showDate, uppercase = true
+            )
+            return ClockLayout(lines, bounds, baseSize, date)
+        }
+
+        if (cfg.face == 4) {
+            val texts = if (cfg.stacked) listOf(hh, mm) else listOf("$hh:$mm")
+            val (lines, bounds) = textLayout(texts, cx, cy, drawnSize * 0.92f, cfg.lineSpacing, paint)
+            configureDatePaint(ctx, datePaint, cfg, baseSize * cfg.dateScale)
+            datePaint.textAlign = Paint.Align.CENTER
+            datePaint.letterSpacing = 0.12f
+            val date = oneLineDate(
+                now, loc, "EEEE · MMM d", cx + baseSize * cfg.dateOffsetX,
+                bounds.bottom + baseSize * 0.14f + baseSize * cfg.dateOffsetY,
+                datePaint, cfg.showDate, uppercase = true
+            )
+            return ClockLayout(lines, bounds, baseSize, date)
+        }
+
+        if (cfg.face == 5) {
+            val (lines, bounds) = stackedLayout(hh, mm, cx, cy, drawnSize * 1.18f, cfg.lineSpacing, paint)
+            configureDatePaint(ctx, datePaint, cfg, baseSize * cfg.dateScale)
+            datePaint.textAlign = Paint.Align.LEFT
+            val date = oneLineDate(
+                now, loc, "EEE MM/dd", bounds.left + baseSize * cfg.dateOffsetX,
+                bounds.top + baseSize * cfg.dateOffsetY, datePaint, cfg.showDate
+            )
+            return ClockLayout(lines, bounds, baseSize, date)
+        }
+
+        // Apple iOS Liquid face (0): respect the stacked switch and selected date format.
         val texts = if (cfg.stacked) listOf(hh, mm) else listOf("$hh:$mm")
-        val n = texts.size
-        val pitch = size * cfg.lineSpacing
-
-        val lines = ArrayList<ClockLayout.Line>()
-        val bounds = RectF()
-        val tb = Rect()
-        for (i in 0 until n) {
-            val t = texts[i]
-            val lineCy = cy + (i - (n - 1) / 2f) * (if (n > 1) pitch else 0f)
-            val baseline = lineCy + digitH / 2f
-            lines.add(ClockLayout.Line(t, cx, baseline))
-            paint.getTextBounds(t, 0, t.length, tb)
-            val start = cx - paint.measureText(t) / 2f
-            val rf = RectF(start + tb.left, baseline + tb.top, start + tb.right, baseline + tb.bottom)
-            if (i == 0) bounds.set(rf) else bounds.union(rf)
+        val (lines, bounds) = textLayout(texts, cx, cy, drawnSize, cfg.lineSpacing, paint)
+        configureDatePaint(ctx, datePaint, cfg, baseSize * cfg.dateScale)
+        val dateX = bounds.left + baseSize * cfg.dateOffsetX
+        val firstBaseline = bounds.top + baseSize * cfg.dateOffsetY
+        val date = if (cfg.dateFormat == 1) {
+            datePaint.textAlign = Paint.Align.CENTER
+            oneLineDate(now, loc, "EEE, MMM d", cx + baseSize * cfg.dateOffsetX,
+                firstBaseline, datePaint, cfg.showDate)
+        } else {
+            datePaint.textAlign = Paint.Align.LEFT
+            dateLines(now, loc, dateX, firstBaseline, datePaint, cfg)
         }
-
-        configureDatePaint(ctx, datePaint, cfg, size)
-        val dateX = bounds.left + size * cfg.dateOffsetX
-        val firstBaseline = bounds.top + size * cfg.dateOffsetY
-        val date = dateLines(now, loc, dateX, firstBaseline, datePaint, cfg)
-        return ClockLayout(lines, bounds, size, date)
+        return ClockLayout(lines, bounds, baseSize, date)
     }
 
-    private fun configureDatePaint(ctx: Context, paint: Paint, cfg: ClockCfg, size: Float) {
+    private fun digitHeight(paint: Paint): Float {
+        val digitBounds = Rect()
+        paint.getTextBounds("0", 0, 1, digitBounds)
+        return digitBounds.height().toFloat()
+    }
+
+    private fun stackedLayout(
+        top: String, bottom: String, cx: Float, cy: Float, textSize: Float,
+        lineSpacing: Float, paint: Paint
+    ): Pair<List<ClockLayout.Line>, RectF> = textLayout(
+        listOf(top, bottom), cx, cy, textSize, lineSpacing, paint
+    )
+
+    private fun textLayout(
+        texts: List<String>, cx: Float, cy: Float, textSize: Float,
+        lineSpacing: Float, paint: Paint
+    ): Pair<List<ClockLayout.Line>, RectF> {
+        paint.textSize = textSize
+        val digitH = digitHeight(paint)
+        val pitch = textSize * lineSpacing
+        val lines = ArrayList<ClockLayout.Line>()
+        val bounds = RectF()
+        val textBounds = Rect()
+        texts.forEachIndexed { i, text ->
+            val lineCy = cy + (i - (texts.size - 1) / 2f) * (if (texts.size > 1) pitch else 0f)
+            val baseline = lineCy + digitH / 2f
+            lines.add(ClockLayout.Line(text, cx, baseline))
+            paint.getTextBounds(text, 0, text.length, textBounds)
+            val start = cx - paint.measureText(text) / 2f
+            val rect = RectF(start + textBounds.left, baseline + textBounds.top,
+                start + textBounds.right, baseline + textBounds.bottom)
+            if (i == 0) bounds.set(rect) else bounds.union(rect)
+        }
+        return lines to bounds
+    }
+
+    private fun configureDatePaint(ctx: Context, paint: Paint, cfg: ClockCfg, textSize: Float) {
         paint.reset()
         paint.isAntiAlias = true
         paint.textAlign = Paint.Align.LEFT
         paint.letterSpacing = 0f
         FontCatalog.apply(ctx, paint, cfg.copy(weight = 600))
-        paint.textSize = size * cfg.dateScale
+        paint.textSize = textSize
+    }
+
+    private fun oneLineDate(
+        now: Date, locale: Locale, pattern: String, x: Float, baseline: Float,
+        paint: Paint, showDate: Boolean, uppercase: Boolean = false
+    ): List<ClockLayout.Line>? {
+        if (!showDate) return null
+        var text = SimpleDateFormat(pattern, locale).format(now)
+        if (uppercase) text = text.uppercase(locale)
+        return listOf(ClockLayout.Line(text, x, baseline))
     }
 
     private fun dateLines(

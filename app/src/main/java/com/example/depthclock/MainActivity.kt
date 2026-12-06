@@ -195,7 +195,7 @@ class MainActivity : Activity() {
 
     private fun presetRows(): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for (rowStart in intArrayOf(0, 2, 4)) {
+        for (rowStart in intArrayOf(0, 2, 4, 6, 8, 10)) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (i in rowStart until rowStart + 2) {
                 row.addView(button(GlassPresets.names[i]) {
@@ -272,8 +272,11 @@ class MainActivity : Activity() {
         root.addView(section("Clock face"))
         root.addView(Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Classic stacked", "One UI staggered", "ColorOS Flux"))
-            setSelection(cfg.face.coerceIn(0, 2))
+                listOf(
+                    "Apple iOS (Liquid)", "Samsung One UI (Staggered)", "OPPO ColorOS (Flux)",
+                    "Xiaomi HyperOS (Magazine)", "OnePlus OxygenOS (Immersive)", "Realme UI (Flux 2.0)"
+                ))
+            setSelection(cfg.face.coerceIn(0, 5))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                     if (position != cfg.face) {
@@ -298,6 +301,9 @@ class MainActivity : Activity() {
         root.addView(seek("Clock X", cfg.x, 0f, 1f) { update(cfg.copy(x = it)) })
         root.addView(seek("Clock Y", cfg.y, 0f, 1f) { update(cfg.copy(y = it)) })
         root.addView(seek("Clock size", cfg.size, 0.08f, 0.45f) { update(cfg.copy(size = it)) })
+        root.addView(seek("Vertical stretch (short ↔ long)", cfg.stretchY, 0.75f, 1.85f, showValue = true) {
+            update(cfg.copy(stretchY = it))
+        })
         root.addView(seek("Line spacing (stacked)", cfg.lineSpacing, 0.45f, 1.10f) { update(cfg.copy(lineSpacing = it)) })
         root.addView(toggle("Stacked (HH upar, MM neeche)", cfg.stacked) { update(cfg.copy(stacked = it)) })
         root.addView(toggle("24-hour format", cfg.h24) { update(cfg.copy(h24 = it)) })
