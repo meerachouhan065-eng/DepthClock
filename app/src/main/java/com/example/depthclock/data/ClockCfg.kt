@@ -55,5 +55,5 @@ data class ClockCfg(
     val tiltSmooth: Float = 0.5f,     // zyada = zyada smooth/slow
     val tiltInvert: Boolean = false,
     val parallax: Boolean = false,
-    val transitionSpeed: Float = 1.0f
+    val tiltRangeDegrees: Float = 90f
 )

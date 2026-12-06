@@ -22,7 +22,7 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
 
     var smooth = 0.5f
     var invert = false
-    var speed = 1.0f
+    var rangeDegrees = 90f
 
     private var running = false
     private var animating = false
@@ -43,7 +43,7 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
         running = true
         pitchInit = false
         lastFrameNs = 0L
-        sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+        sm.registerListener(this, sensor, 33_000)
     }
 
     fun stop() {
@@ -75,9 +75,10 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
         }
 
         val sgn = if (invert) -1f else 1f
-        // Make ordinary handheld tilts visible in the preview. The old 25°
-        // travel range made the transition barely move for a normal wrist tilt.
-        val magX = ((abs(rollF) - 0.5f) / 13.5f).coerceIn(0f, 1f)
+        // Divide the selected physical tilt range evenly across side images.
+        // At the default 90°, the last image is reached at a 90° roll.
+        val range = rangeDegrees.coerceIn(10f, 90f)
+        val magX = ((abs(rollF) - 0.5f) / (range - 0.5f)).coerceIn(0f, 1f)
         val nx = (if (rollF < 0f) -magX else magX) * sgn
 
         val relPitch = pitchF - pitchBase
@@ -101,10 +102,7 @@ class TiltController(ctx: Context, private val onTilt: (Float, Float) -> Unit) :
         }
         lastFrameNs = frameTimeNs
         val baseK = 0.30f - smooth.coerceIn(0f, 1f) * 0.26f
-        val speedFactor = speed.coerceIn(0.25f, 2.5f)
-        // Exponential smoothing stays consistent across frame rates, while the
-        // speed slider directly changes how quickly the tilt target is reached.
-        val decay = exp(ln((1f - baseK).toDouble()) * dt.toDouble() * 60.0 * speedFactor.toDouble()).toFloat()
+        val decay = exp(ln((1f - baseK).toDouble()) * dt.toDouble() * 60.0).toFloat()
         val k = (1f - decay)
             .coerceIn(0.02f, 0.75f)
         cx += (tx - cx) * k

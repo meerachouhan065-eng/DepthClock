@@ -101,10 +101,25 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        choreographer.removeFrameCallback(previewWakeFrame)
+        tilt.stop()
+        scene.releaseAll()
+        bg?.let { if (!it.isRecycled) it.recycle() }
+        fg?.let { if (!it.isRecycled) it.recycle() }
+        leftImages.forEach { if (!it.isRecycled) it.recycle() }
+        rightImages.forEach { if (!it.isRecycled) it.recycle() }
+        bg = null
+        fg = null
+        leftImages = emptyList()
+        rightImages = emptyList()
+        super.onDestroy()
+    }
+
     private fun syncTilt() {
         tilt.smooth = cfg.tiltSmooth
         tilt.invert = cfg.tiltInvert
-        tilt.speed = cfg.transitionSpeed
+        tilt.rangeDegrees = cfg.tiltRangeDegrees
         val powerSaveMode = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode
         if (::tiltStatus.isInitialized) {
             tiltStatus.text = when {
@@ -146,12 +161,15 @@ class MainActivity : Activity() {
 
     private fun seek(
         name: String, v: Float, lo: Float, hi: Float, showValue: Boolean = false,
+        valueSuffix: String = "×",
+        wholeValue: Boolean = false,
         cb: (Float) -> Unit
     ): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
         fun labelFor(value: Float): String {
             val percent = (((value - lo) / (hi - lo)) * 100f).toInt().coerceIn(0, 100)
-            val extra = if (showValue) " · ${String.format(java.util.Locale.US, "%.2f×", value)}" else ""
+            val numberFormat = if (wholeValue) "%.0f" else "%.2f"
+            val extra = if (showValue) " · ${String.format(java.util.Locale.US, numberFormat, value)}$valueSuffix" else ""
             return "$name · $percent%$extra"
         }
         val label = TextView(this).apply {
@@ -417,7 +435,9 @@ class MainActivity : Activity() {
         root.addView(toggle("Tilt wallpaper transition on", cfg.tilt) { update(cfg.copy(tilt = it)) })
         root.addView(toggle("3D parallax effect", cfg.parallax) { update(cfg.copy(parallax = it)) })
         root.addView(seek("Smoothness (right = zyada smooth)", cfg.tiltSmooth, 0f, 1f) { update(cfg.copy(tiltSmooth = it)) })
-        root.addView(seek("Transition speed (left = slow, right = fast)", cfg.transitionSpeed, 0.25f, 2.5f, showValue = true) { update(cfg.copy(transitionSpeed = it)) })
+        root.addView(seek("Tilt angle to reach last image", cfg.tiltRangeDegrees, 10f, 90f, showValue = true, valueSuffix = "°", wholeValue = true) {
+            update(cfg.copy(tiltRangeDegrees = it))
+        })
         root.addView(toggle("Direction invert", cfg.tiltInvert) { update(cfg.copy(tiltInvert = it)) })
 
         root.addView(section("Side wallpaper sets"))

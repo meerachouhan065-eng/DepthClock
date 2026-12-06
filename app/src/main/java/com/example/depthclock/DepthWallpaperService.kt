@@ -20,7 +20,16 @@ import java.util.Date
 
 class DepthWallpaperService : WallpaperService() {
 
-    override fun onCreateEngine(): Engine = ClockEngine()
+    private var activeEngine: ClockEngine? = null
+
+    override fun onCreateEngine(): Engine = ClockEngine().also { activeEngine = it }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            activeEngine?.trimCaches()
+        }
+    }
 
     inner class ClockEngine : Engine(), SharedPreferences.OnSharedPreferenceChangeListener {
         private val handler = Handler(Looper.getMainLooper())
@@ -91,7 +100,17 @@ class DepthWallpaperService : WallpaperService() {
             handler.removeCallbacksAndMessages(null)
             choreographer.removeFrameCallback(wakeFrame)
             tilt.stop()
+            scene.releaseAll()
+            bg?.let { if (!it.isRecycled) it.recycle() }
+            fg?.let { if (!it.isRecycled) it.recycle() }
+            bg = null
+            fg = null
+            if (activeEngine === this) activeEngine = null
             super.onDestroy()
+        }
+
+        fun trimCaches() {
+            scene.trimCache()
         }
 
         private fun reload() {
@@ -107,7 +126,7 @@ class DepthWallpaperService : WallpaperService() {
         private fun applyTilt() {
             tilt.smooth = cfg.tiltSmooth
             tilt.invert = cfg.tiltInvert
-            tilt.speed = cfg.transitionSpeed
+            tilt.rangeDegrees = cfg.tiltRangeDegrees
             if (visible && cfg.tilt) {
                 tilt.start()
             } else {
@@ -128,15 +147,23 @@ class DepthWallpaperService : WallpaperService() {
             handler.removeCallbacks(tick)
             applyTilt()
             if (v) {
-                wakeProgress = 0f
-                wakeStartNs = System.nanoTime()
                 choreographer.removeFrameCallback(wakeFrame)
-                choreographer.postFrameCallback(wakeFrame)
+                val powerSaveMode =
+                    (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode
+                if (powerSaveMode) {
+                    wakeProgress = 1f
+                    drawFrame()
+                } else {
+                    wakeProgress = 0f
+                    wakeStartNs = System.nanoTime()
+                    choreographer.postFrameCallback(wakeFrame)
+                }
                 val now = System.currentTimeMillis()
                 handler.postDelayed(tick, 60_000L - (now % 60_000L) + 50L)
             } else {
                 choreographer.removeFrameCallback(wakeFrame)
                 wakeProgress = 1f
+                scene.trimCache()
             }
         }
 

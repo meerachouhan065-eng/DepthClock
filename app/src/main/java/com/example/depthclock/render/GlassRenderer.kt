@@ -20,6 +20,7 @@ class GlassRenderer {
     private var outLayer: Bitmap? = null
     private var outRect: Rect? = null
     private var noiseShader: BitmapShader? = null
+    private var noiseBitmap: Bitmap? = null
 
     private val dstIn = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val dstOut = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
@@ -40,6 +41,7 @@ class GlassRenderer {
         val rnd = java.util.Random(7)
         for (i in px.indices) px[i] = Color.argb(rnd.nextInt(256), 255, 255, 255)
         val b = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+        noiseBitmap = b
         val s = BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
         noiseShader = s
         return s
@@ -57,6 +59,22 @@ class GlassRenderer {
         val l = outLayer ?: return
         val r = outRect ?: return
         c.drawBitmap(l, r.left.toFloat(), r.top.toFloat(), null)
+    }
+
+    fun release() {
+        layer?.let { if (!it.isRecycled) it.recycle() }
+        tmp?.let { if (!it.isRecycled) it.recycle() }
+        mask?.let { if (!it.isRecycled) it.recycle() }
+        erode?.let { if (!it.isRecycled) it.recycle() }
+        noiseBitmap?.let { if (!it.isRecycled) it.recycle() }
+        layer = null
+        tmp = null
+        mask = null
+        erode = null
+        outLayer = null
+        outRect = null
+        noiseBitmap = null
+        noiseShader = null
     }
 
     /** Glass layer banata hai (heavy). Sirf tab call karo jab clock/settings/minute badle. */

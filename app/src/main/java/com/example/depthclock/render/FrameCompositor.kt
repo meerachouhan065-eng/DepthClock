@@ -11,6 +11,7 @@ import com.example.depthclock.data.ClockCfg
 import com.example.depthclock.grade.ImageGrade
 import java.util.Date
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 class FrameCompositor(private val ctx: Context) {
@@ -104,14 +105,32 @@ class FrameCompositor(private val ctx: Context) {
 
     fun drawBackgroundOnly(
         c: Canvas, w: Int, h: Int, bg: Bitmap?, cfg: ClockCfg,
-        tiltX: Float = 0f, tiltY: Float = 0f
+        tiltX: Float = 0f, tiltY: Float = 0f, blurMix: Float = 1f
     ) {
         c.drawColor(Color.BLACK)
         if (bg == null) return
         val bgF = bgFitted(bg, w, h, ImageGrade.key(cfg), ImageGrade.filter(cfg))
-        val displayBg = bgDisplay(bgF, w, h, cfg)
         val factor = if (cfg.tilt && cfg.parallax) -1f else 0f
-        drawLayerWithParallax(c, displayBg, w, h, tiltX, tiltY, factor)
+        drawLayerWithParallax(c, bgF, w, h, tiltX, tiltY, factor)
+        drawBackgroundBlurOnly(c, w, h, bg, cfg, tiltX, tiltY,
+            (blurMix.coerceIn(0f, 1f) * 255f).toInt())
+    }
+
+    fun drawBackgroundBlurOnly(
+        c: Canvas, w: Int, h: Int, bg: Bitmap?, cfg: ClockCfg,
+        tiltX: Float = 0f, tiltY: Float = 0f, alpha: Int = 255
+    ) {
+        val slider = cfg.bgBlur.coerceIn(0f, 1f)
+        if (bg == null || slider <= 0f || alpha <= 0) return
+        // Blend the minimum one-pixel blur in gradually. Without this curve,
+        // the integer radius rounding makes the first few slider percent jump
+        // straight to a visibly strong blur.
+        val sliderMix = slider.toDouble().pow(1.6).toFloat()
+        val effectiveAlpha = (alpha * sliderMix).roundToInt().coerceIn(0, 255)
+        if (effectiveAlpha == 0) return
+        val bgF = bgFitted(bg, w, h, ImageGrade.key(cfg), ImageGrade.filter(cfg))
+        val factor = if (cfg.tilt && cfg.parallax) -1f else 0f
+        drawLayerWithParallax(c, bgDisplay(bgF, w, h, cfg), w, h, tiltX, tiltY, factor, effectiveAlpha)
     }
 
     fun drawForegroundOnly(
@@ -146,7 +165,8 @@ class FrameCompositor(private val ctx: Context) {
         val parallax = cfg.tilt && cfg.parallax
 
         if (bgF != null) {
-            drawLayerWithParallax(c, bgDisplay(bgF, w, h, cfg), w, h, tiltX, tiltY, if (parallax) -1f else 0f)
+            drawLayerWithParallax(c, bgF, w, h, tiltX, tiltY, if (parallax) -1f else 0f)
+            drawBackgroundBlurOnly(c, w, h, bg, cfg, tiltX, tiltY)
         }
         if (fgF != null && !cfg.depthEnabled) {
             drawLayerWithParallax(c, fgF, w, h, tiltX, tiltY, if (parallax) 1.15f else 0f)
@@ -160,6 +180,7 @@ class FrameCompositor(private val ctx: Context) {
     }
 
     fun release() {
+        glass.release()
         bgFit?.let { if (!it.isRecycled) it.recycle() }
         fgFit?.let { if (!it.isRecycled) it.recycle() }
         blurSmall?.let { if (!it.isRecycled) it.recycle() }

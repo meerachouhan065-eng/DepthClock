@@ -71,6 +71,21 @@ class Scene(private val ctx: Context) {
         failed.clear()
     }
 
+    fun trimCache() {
+        clearSides()
+        base?.bgBuf?.let { if (!it.isRecycled) it.recycle() }
+        base?.bgBuf = null
+        base?.bgBufCfg = null
+        base?.comp?.release()
+    }
+
+    fun releaseAll() {
+        clearSides()
+        base?.release()
+        base = null
+        onReady = null
+    }
+
     private fun baseFor(bg: Bitmap?, fg: Bitmap?): Ver {
         val b = base
         if (b != null && b.bg === bg && b.fg === fg) return b
@@ -119,7 +134,7 @@ class Scene(private val ctx: Context) {
             v.bgBufCfg = null
         }
         if (v.bgBufCfg != cfg) {
-            v.comp.drawBackgroundOnly(Canvas(f), w, h, v.bg, cfg)
+            v.comp.drawBackgroundOnly(Canvas(f), w, h, v.bg, cfg, blurMix = 0f)
             v.bgBufCfg = cfg
         }
         return f
@@ -179,7 +194,8 @@ class Scene(private val ctx: Context) {
 
         val bgA = bgBufferOf(vFrom, w, h, cfg)
         val bgB = bgBufferOf(vTo, w, h, cfg)
-        drawFlutedStrips(c, w, h, bgA, bgB, t, if (tiltX < 0f) -1f else 1f)
+        val dir = if (tiltX < 0f) -1f else 1f
+        drawFlutedStrips(c, w, h, bgA, bgB, t, dir, vFrom, vTo, cfg)
 
         if (!cfg.depthEnabled) {
             drawCutoutFluted(c, w, h, vFrom, vTo, cfg, t, tiltX, tiltY, if (tiltX < 0f) -1f else 1f)
@@ -247,7 +263,10 @@ class Scene(private val ctx: Context) {
         return ((x and 0x7fffffff) % 1000) / 1000f
     }
 
-    private fun drawFlutedStrips(c: Canvas, w: Int, h: Int, a: Bitmap, b: Bitmap, t: Float, dir: Float) {
+    private fun drawFlutedStrips(
+        c: Canvas, w: Int, h: Int, a: Bitmap, b: Bitmap, t: Float, dir: Float,
+        vFrom: Ver, vTo: Ver, cfg: ClockCfg
+    ) {
         val cols = 12
         val colW = w / cols.toFloat()
         if (fluteShader == null || fluteColW != colW) {
@@ -285,6 +304,15 @@ class Scene(private val ctx: Context) {
             if (p > 0.001f) {
                 stripPaint.alpha = (p * 255).toInt().coerceIn(0, 255)
                 c.drawBitmap(b, srcR, dstR, stripPaint)
+            }
+            if (cfg.bgBlur > 0f) {
+                c.save()
+                c.clipRect(x0, 0f, x1, h.toFloat())
+                val alphaA = ((1f - p) * 255f).toInt().coerceIn(0, 255)
+                val alphaB = (p * 255f).toInt().coerceIn(0, 255)
+                vFrom.comp.drawBackgroundBlurOnly(c, w, h, vFrom.bg, cfg, 0f, 0f, alphaA)
+                vTo.comp.drawBackgroundBlurOnly(c, w, h, vTo.bg, cfg, 0f, 0f, alphaB)
+                c.restore()
             }
             if (e > 0.01f) {
                 fluteMat.setTranslate(x0, 0f)

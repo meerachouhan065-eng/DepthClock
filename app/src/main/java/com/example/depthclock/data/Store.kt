@@ -58,7 +58,7 @@ object Store {
             tiltSmooth = p.getFloat("tiltSmooth", d.tiltSmooth),
             tiltInvert = p.getBoolean("tiltInvert", d.tiltInvert),
             parallax = p.getBoolean("parallax", d.parallax),
-            transitionSpeed = p.getFloat("transitionSpeed", d.transitionSpeed)
+            tiltRangeDegrees = p.getFloat("tiltRangeDegrees", d.tiltRangeDegrees)
         )
     }
 
@@ -94,7 +94,7 @@ object Store {
             .putBoolean("tilt", g.tilt).putFloat("tiltSmooth", g.tiltSmooth)
             .putBoolean("tiltInvert", g.tiltInvert)
             .putBoolean("parallax", g.parallax)
-            .putFloat("transitionSpeed", g.transitionSpeed)
+            .putFloat("tiltRangeDegrees", g.tiltRangeDegrees)
             .apply()
     }
 

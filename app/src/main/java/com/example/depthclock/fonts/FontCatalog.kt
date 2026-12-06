@@ -27,7 +27,8 @@ object FontCatalog {
                 if (!(f.endsWith(".ttf", true) || f.endsWith(".otf", true))) continue
                 try {
                     val tf = Typeface.createFromAsset(ctx.assets, "fonts/$f")
-                    l.add(Entry(prettyName(f), tf, true))
+                    val variable = !f.equals("DepthClock-SlimSpire-1.000.ttf", ignoreCase = true)
+                    l.add(Entry(prettyName(f), tf, variable))
                 } catch (e: Exception) { /* bad font file: skip */ }
             }
         } catch (e: Exception) { /* no fonts folder */ }
@@ -36,6 +37,9 @@ object FontCatalog {
     }
 
     private fun prettyName(f: String): String {
+        if (f.equals("DepthClock-SlimSpire-1.000.ttf", ignoreCase = true)) {
+            return "Slim Spire · DepthClock"
+        }
         var n = f.substringBeforeLast('.')
         n = n.substringBefore("-VariableFont").substringBefore("[")
         return n.replace('_', ' ').replace('-', ' ')
